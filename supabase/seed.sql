@@ -1,4 +1,4 @@
--- Facility Command Center — DEMO Seed Data (5 assets, 25 incidents over 90 days, 5 maintenance records)
+-- INFRAINTEL - DEMO Seed Data (5 assets, 25 incidents over 90 days, 5 maintenance records)
 -- Run after supabase/schema.sql
 
 insert into public.assets (

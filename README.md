@@ -1,36 +1,131 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# INFRAINTEL
 
-## Getting Started
+> **From incidents to intelligence.**
 
-First, run the development server:
+INFRAINTEL turns unstructured facility incident reports into deterministic asset matches, recurring-failure alerts, weighted asset risk scores, and statistical next-failure windows.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## Problem
+
+Facilities and campus operations teams receive messy, free-text incident reports (*"water cooler on Block B second floor is lukewarm again"*). Without structured triage, teams miss repeat patterns on the same equipment until a critical breakdown happens, and maintenance stays reactive instead of predictive.
+
+## Challenge Theme: Intelligence & Prediction
+
+INFRAINTEL aligns with **Intelligence & Prediction** because it bridges the gap between raw human observations and forward-looking operational decisions:
+- **Intelligence**: Extracts structured equipment, location, category, and severity signals from free text, links incidents deterministically to known assets, and surfaces hidden multi-incident recurrence clusters.
+- **Prediction**: Computes Mean Time Between Failures (MTBF) and inter-failure variance to project a statistical next-failure window for every asset with sufficient history.
+
+---
+
+## How Incident Data Becomes Intelligence
+
+1. **Gemini Structured Extraction**: On report submission (`POST /api/incidents`), the server calls the Gemini API (model ID read from `GEMINI_MODEL`) to extract `summary`, `building`, `floor`, `assetType`, `issueCategory`, and `severity`, validated strictly with Zod. If Gemini is unavailable or returns invalid output, the report still saves with `analysis_status = "not_analysed"` and a deterministic fallback parser runs.
+2. **Deterministic Asset Matching**: Normalises building names, floor labels (e.g., `"second floor"`, `"2nd floor"`, `"floor 2"`, `"2"` -> `"Floor 2"`; `"ground floor"` / `"G"` -> `"Floor 1"` when the asset inventory uses `Floor 1` for ground level), and asset-type keywords to score candidate assets. Ambiguous, partial, or unmatched reports are flagged `needs_review`.
+3. **Recurrence Detection**: Aggregates 90-day incident categories per asset and flags recurring failure clusters (e.g., 4 recurring `cooling` failures on `[DEMO] Water Cooler B2-01` in Block B, Floor 2).
+4. **Weighted Risk Score (`0-100`)**: Pure functions in `src/lib/risk/` combine 90d/30d incident frequency (`0-30`), severity pressure (`0-25`), recurring failure patterns (`0-25`), and maintenance currency + asset criticality (`0-20`) into `low` (`0-24`), `medium` (`25-49`), `high` (`50-74`), and `critical` (`75-100`).
+5. **MTBF Next-Failure Prediction**: Pure functions in `src/lib/prediction/` sort incident timestamps, compute inter-failure gaps, and project `last failure + MTBF +/- sample standard deviation`. Assets with fewer than 3 incidents explicitly return **`"Insufficient history"`**. All predictions are labelled as statistical estimates, not guarantees.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Operator Browser (/report, /, /assets/id)"] --> API["Next.js Route Handler (/api/incidents)"]
+    API --> V["Zod Input Validation (<= 5,000 chars)"]
+    V --> G["Gemini API Server Extraction (GEMINI_MODEL)"]
+    G -->|Valid JSON + Zod Pass| M["Deterministic Asset Matcher"]
+    G -->|Missing Key / Error -> not_analysed| F["Fallback Keyword & Floor Parser"]
+    F --> M
+    M -->|matched or needs_review| DB["Supabase Postgres / Local DEMO Store"]
+    DB --> R["Pure Risk Engine (src/lib/risk)"]
+    DB --> P["Pure MTBF Predictor (src/lib/prediction)"]
+    R --> UI["INFRAINTEL Command Center & Asset Detail"]
+    P --> UI
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## What Is AI vs. Deterministic Code
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Stage | Mechanism | Why |
+|---|---|---|
+| Incident field extraction (`summary`, `building`, `floor`, `assetType`, `issueCategory`, `severity`) | **AI (Gemini API)** | Understands noisy, unstructured human language |
+| Schema enforcement & graceful fallback | **Deterministic (Zod + keyword/floor parser)** | Untrusted AI output must never crash or drop a user report |
+| Asset matching & `"needs review"` flagging | **Deterministic (`src/lib/matching/`)** | Auditable, repeatable scoring across building, floor, and type signals |
+| Risk scoring (`0-100`) & recurrence detection | **Deterministic (`src/lib/risk/`)** | Explainable factor breakdown with zero black-box drift |
+| MTBF & `+/-` std-dev next-failure window | **Deterministic (`src/lib/prediction/`)** | Transparent statistical math with `"Insufficient history"` guard (`< 3` incidents) |
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Google Technology Used
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Gemini API**: Server-side structured extraction via `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent` (model ID configured via the `GEMINI_MODEL` environment variable).
+- **Google Antigravity**: Used as the agentic AI build and verification environment.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Tech Stack
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript
+- **Styling**: Tailwind CSS v4
+- **Validation**: Zod
+- **Database**: Supabase Postgres (`@supabase/supabase-js`) with an automatic in-memory DEMO store fallback when Supabase env vars are omitted
+- **Testing**: Vitest
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Setup & Environment Variables
+
+1. Install dependencies:
+   ```powershell
+   npm.cmd install
+   ```
+2. Optional: create `.env.local` with the following environment variable names (leave blank to run in zero-config local DEMO Store + `not_analysed` fallback mode):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL`
+3. If using Supabase Postgres, apply [`supabase/schema.sql`](supabase/schema.sql) and [`supabase/seed.sql`](supabase/seed.sql) in your Supabase SQL editor.
+4. Start the development server:
+   ```powershell
+   npm.cmd run dev
+   ```
+
+---
+
+## Running Tests & Checks
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npx.cmd tsc --noEmit
+npm.cmd run build
+```
+
+---
+
+## Security Notes
+
+- **Server-only secrets**: `GEMINI_API_KEY`, `GEMINI_MODEL`, and `SUPABASE_SERVICE_ROLE_KEY` are read exclusively on the server and never exposed to client components.
+- **Supabase RLS posture**: Public/anon access is intended for read-only policies (`NEXT_PUBLIC_SUPABASE_ANON_KEY`), while writes are performed server-side.
+- **Input & AI output validation**: Request payloads are validated with Zod (`rawDescription` capped at 5,000 characters at the API boundary), and all Gemini responses are treated as untrusted input validated against `geminiExtractionSchema` before persistence.
+- **Generic error handling**: Unexpected server exceptions are logged server-side and return a generic HTTP `500` message without stack traces or internal details.
+- **HTTP security headers**: Configured in `next.config.ts` (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`).
+
+---
+
+## Demo-Data Notice
+
+- All `[DEMO]` assets (5 assets), pre-seeded historical incidents (25 incidents over 90 days, including `[DEMO] Water Cooler B2-01` with 4 recurring cooling failures), and maintenance records (`is_demo = true`) are **synthetic demonstration data**.
+- Live incidents submitted through the `/report` form or `POST /api/incidents` are saved with `is_demo = false` and displayed with a **`Live report`** badge.
+
+---
+
+## Honest Limitations
+
+- **Heuristic risk weights**: The `0-100` risk scoring weights (frequency, severity, recurrence, maintenance currency/criticality) are domain heuristics and have **not** been statistically calibrated or validated against historical failure outcomes.
+- **No real authentication yet**: Access control is intentionally deferred in v1; the header displays a **`DEMO ROLE · Facilities Ops Lead`** badge only.
+- **Statistical estimation bounds**: MTBF prediction assumes roughly stationary failure intervals and requires at least 3 incidents (`>= 2` intervals); it is a statistical summary, not a physical wear model or guarantee.

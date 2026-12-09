@@ -1,4 +1,4 @@
--- Facility Command Center — Supabase Postgres Schema (Hackathon Scope)
+-- INFRAINTEL - Supabase Postgres Schema (Hackathon Scope)
 -- Tables: assets, incidents, maintenance_records
 -- Intentionally skipped: users, work_orders, activity_logs, risk_assessments
 

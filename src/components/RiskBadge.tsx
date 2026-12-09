@@ -1,10 +1,10 @@
 import type { RiskLevel, Severity } from '@/lib/types';
 
 const LEVEL_STYLES: Record<RiskLevel | Severity, string> = {
-  critical: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
-  high: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  medium: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  low: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  critical: 'bg-rose-500/20 text-rose-200 border-rose-500/40',
+  high: 'bg-amber-500/20 text-amber-200 border-amber-500/40',
+  medium: 'bg-sky-500/20 text-sky-200 border-sky-500/40',
+  low: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40',
 };
 
 export function RiskBadge({
