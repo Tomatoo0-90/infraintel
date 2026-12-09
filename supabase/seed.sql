@@ -1,0 +1,64 @@
+-- Facility Command Center — DEMO Seed Data (5 assets, 25 incidents over 90 days, 5 maintenance records)
+-- Run after supabase/schema.sql
+
+insert into public.assets (
+  id, asset_code, name, asset_type, building, floor, location_detail,
+  installed_at, maintenance_interval_days, criticality, is_demo
+) values
+  ('11111111-1111-4111-8111-111111111101', 'DEMO-WC-B2', '[DEMO] Water Cooler B2-01', 'water_cooler', 'Block B', 'Floor 2', 'East corridor near breakroom', now() - interval '540 days', 30, 'high', true),
+  ('11111111-1111-4111-8111-111111111102', 'DEMO-HVAC-A3', '[DEMO] Chiller HVAC Unit A3', 'hvac', 'Block A', 'Floor 3', 'Mechanical penthouse wing', now() - interval '980 days', 30, 'critical', true),
+  ('11111111-1111-4111-8111-111111111103', 'DEMO-ELV-A1', '[DEMO] Passenger Elevator A1', 'elevator', 'Block A', 'Floor 1', 'Main lobby shaft', now() - interval '1400 days', 14, 'critical', true),
+  ('11111111-1111-4111-8111-111111111104', 'DEMO-GEN-C0', '[DEMO] Backup Generator C-B1', 'generator', 'Block C', 'Basement', 'Sub-level generator vault', now() - interval '820 days', 45, 'high', true),
+  ('11111111-1111-4111-8111-111111111105', 'DEMO-UPS-B1', '[DEMO] Server Room UPS B1', 'ups', 'Block B', 'Floor 1', 'IDF Closet 1B', now() - interval '410 days', 60, 'medium', true)
+on conflict (id) do nothing;
+
+insert into public.incidents (
+  id, asset_id, reported_at, reporter_name, raw_description, summary,
+  extracted_building, extracted_floor, extracted_asset_type, issue_category,
+  severity, analysis_status, match_status, match_reason, is_demo
+) values
+  -- Water Cooler B2-01: 4 recurring cooling failures
+  ('22222222-2222-4222-8222-222222222201', '11111111-1111-4111-8111-111111111101', now() - interval '76 days', 'Demo Ops', '[DEMO] Water cooler in Block B Floor 2 dispensing lukewarm water; compressor cycling off.', 'Block B Floor 2 water cooler compressor cycling off, lukewarm output.', 'Block B', 'Floor 2', 'water_cooler', 'cooling', 'medium', 'analysed', 'matched', 'Matched [DEMO] Water Cooler B2-01.', true),
+  ('22222222-2222-4222-8222-222222222202', '11111111-1111-4111-8111-111111111101', now() - interval '54 days', 'Demo Ops', '[DEMO] Block B 2nd floor water cooler stopped chilling completely; condenser coils hot.', 'Water cooler cooling failure with overheated condenser coils.', 'Block B', 'Floor 2', 'water_cooler', 'cooling', 'medium', 'analysed', 'matched', 'Matched [DEMO] Water Cooler B2-01.', true),
+  ('22222222-2222-4222-8222-222222222203', '11111111-1111-4111-8111-111111111101', now() - interval '31 days', 'Demo Staff', '[DEMO] Water dispenser Block B Floor 2 not cooling again; thermostat fault suspected.', 'Recurring cooling outage on Block B Floor 2 water cooler.', 'Block B', 'Floor 2', 'water_cooler', 'cooling', 'high', 'analysed', 'matched', 'Matched [DEMO] Water Cooler B2-01.', true),
+  ('22222222-2222-4222-8222-222222222204', '11111111-1111-4111-8111-111111111101', now() - interval '9 days', 'Demo Ops', '[DEMO] Fourth cooling failure on Block B Floor 2 water cooler - cold tap delivering ambient water.', '4th recurring cooling failure on Block B Floor 2 water cooler.', 'Block B', 'Floor 2', 'water_cooler', 'cooling', 'high', 'analysed', 'matched', 'Matched [DEMO] Water Cooler B2-01.', true),
+
+  -- Chiller HVAC Unit A3: 7 incidents
+  ('22222222-2222-4222-8222-222222222205', '11111111-1111-4111-8111-111111111102', now() - interval '84 days', 'Demo Ops', '[DEMO] HVAC Unit A3 Block A Floor 3 supply air temp drifting 4C above setpoint.', 'Chiller HVAC A3 supply temperature drifting above target.', 'Block A', 'Floor 3', 'hvac', 'cooling', 'medium', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222206', '11111111-1111-4111-8111-111111111102', now() - interval '70 days', 'Demo Tech', '[DEMO] Block A Floor 3 chiller breaker tripped during peak afternoon load.', 'HVAC A3 main breaker tripped under peak load.', 'Block A', 'Floor 3', 'hvac', 'electrical', 'high', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222207', '11111111-1111-4111-8111-111111111102', now() - interval '56 days', 'Demo Ops', '[DEMO] Low refrigerant pressure alarm on Block A Floor 3 HVAC chiller.', 'Low refrigerant pressure warning on HVAC Unit A3.', 'Block A', 'Floor 3', 'hvac', 'cooling', 'high', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222208', '11111111-1111-4111-8111-111111111102', now() - interval '40 days', 'Demo Ops', '[DEMO] Blower fan vibration and belt squeal on Block A Floor 3 AHU.', 'Blower vibration and belt wear on HVAC A3.', 'Block A', 'Floor 3', 'hvac', 'mechanical', 'medium', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222209', '11111111-1111-4111-8111-111111111102', now() - interval '26 days', 'Demo Ops', '[DEMO] Chiller HVAC A3 compressor thermal shutdown in Block A Floor 3.', 'Critical compressor thermal shutdown on HVAC Unit A3.', 'Block A', 'Floor 3', 'hvac', 'cooling', 'critical', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222210', '11111111-1111-4111-8111-111111111102', now() - interval '14 days', 'Demo Tech', '[DEMO] Control panel fault code E-42 on Block A Floor 3 chiller.', 'Electrical control fault E-42 on HVAC Unit A3.', 'Block A', 'Floor 3', 'hvac', 'electrical', 'high', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+  ('22222222-2222-4222-8222-222222222211', '11111111-1111-4111-8111-111111111102', now() - interval '4 days', 'Demo Ops', '[DEMO] Block A 3rd floor chiller offline; zone temperatures exceeding 28C.', 'Chiller HVAC A3 offline causing high zone temperatures.', 'Block A', 'Floor 3', 'hvac', 'cooling', 'critical', 'analysed', 'matched', 'Matched [DEMO] Chiller HVAC Unit A3.', true),
+
+  -- Passenger Elevator A1: 6 incidents
+  ('22222222-2222-4222-8222-222222222212', '11111111-1111-4111-8111-111111111103', now() - interval '80 days', 'Demo Security', '[DEMO] Block A Floor 1 elevator doors stuttering before closing.', 'Elevator A1 lobby door closing hesitation.', 'Block A', 'Floor 1', 'elevator', 'mechanical', 'medium', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+  ('22222222-2222-4222-8222-222222222213', '11111111-1111-4111-8111-111111111103', now() - interval '64 days', 'Demo Ops', '[DEMO] Elevator A1 in Block A Floor 1 misleveling by 3cm at lobby stop.', 'Elevator A1 floor-leveling misalignment at Floor 1.', 'Block A', 'Floor 1', 'elevator', 'mechanical', 'high', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+  ('22222222-2222-4222-8222-222222222214', '11111111-1111-4111-8111-111111111103', now() - interval '48 days', 'Demo Security', '[DEMO] Door optical safety curtain intermittently failing to reopen on Elevator A1.', 'Door safety sensor fault on Elevator A1.', 'Block A', 'Floor 1', 'elevator', 'safety', 'high', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+  ('22222222-2222-4222-8222-222222222215', '11111111-1111-4111-8111-111111111103', now() - interval '33 days', 'Demo Ops', '[DEMO] Gearbox shudder reported during ascent on Block A Floor 1 elevator.', 'Mechanical drive shudder on Elevator A1.', 'Block A', 'Floor 1', 'elevator', 'mechanical', 'high', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+  ('22222222-2222-4222-8222-222222222216', '11111111-1111-4111-8111-111111111103', now() - interval '19 days', 'Demo Security', '[DEMO] Emergency call intercom dropped audio and car halted briefly in Block A.', 'Elevator A1 halted with intercom fault - safety critical.', 'Block A', 'Floor 1', 'elevator', 'safety', 'critical', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+  ('22222222-2222-4222-8222-222222222217', '11111111-1111-4111-8111-111111111103', now() - interval '6 days', 'Demo Ops', '[DEMO] Block A Floor 1 lift door motor overheating during morning rush.', 'Door operator motor overheating on Elevator A1.', 'Block A', 'Floor 1', 'elevator', 'mechanical', 'high', 'analysed', 'matched', 'Matched [DEMO] Passenger Elevator A1.', true),
+
+  -- Backup Generator C-B1: 6 incidents
+  ('22222222-2222-4222-8222-222222222218', '11111111-1111-4111-8111-111111111104', now() - interval '85 days', 'Demo Tech', '[DEMO] Minor fuel prime delay during weekly test on Block C Basement generator.', 'Fuel prime startup delay on Backup Generator C-B1.', 'Block C', 'Basement', 'generator', 'mechanical', 'low', 'analysed', 'matched', 'Matched [DEMO] Backup Generator C-B1.', true),
+  ('22222222-2222-4222-8222-222222222219', '11111111-1111-4111-8111-111111111104', now() - interval '68 days', 'Demo Tech', '[DEMO] Automatic transfer switch lag of 4s in Block C Basement generator.', 'Transfer switch response delay on Generator C-B1.', 'Block C', 'Basement', 'generator', 'electrical', 'medium', 'analysed', 'matched', 'Matched [DEMO] Backup Generator C-B1.', true),
+  ('22222222-2222-4222-8222-222222222220', '11111111-1111-4111-8111-111111111104', now() - interval '51 days', 'Demo Ops', '[DEMO] Starter battery charger voltage dip on Block C Basement genset.', 'Starter battery charger voltage drop on Generator C-B1.', 'Block C', 'Basement', 'generator', 'electrical', 'medium', 'analysed', 'matched', 'Matched [DEMO] Backup Generator C-B1.', true),
+  ('22222222-2222-4222-8222-222222222221', '11111111-1111-4111-8111-111111111104', now() - interval '37 days', 'Demo Tech', '[DEMO] Radiator coolant temp elevated after 30-min load bank test in Block C Basement.', 'Elevated coolant temperature during load test on Generator C-B1.', 'Block C', 'Basement', 'generator', 'cooling', 'medium', 'analysed', 'matched', 'Matched [DEMO] Backup Generator C-B1.', true),
+  ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111104', now() - interval '21 days', 'Demo Tech', '[DEMO] Alternator voltage fluctuation alarm on Block C Basement generator.', 'Alternator voltage regulator alarm on Generator C-B1.', 'Block C', 'Basement', 'generator', 'electrical', 'high', 'analysed', 'matched', 'Matched [DEMO] Backup Generator C-B1.', true),
+  ('22222222-2222-4222-8222-222222222223', '11111111-1111-4111-8111-111111111104', now() - interval '12 days', 'Demo Ops', '[DEMO] Faint diesel odor near Block C lower stairwell - check vault ventilation.', 'Diesel odor reported near Block C lower stairwell.', 'Block C', null, null, 'other', 'low', 'analysed', 'needs_review', 'Uncertain match - needs review. Partial match only (building:Block C).', true),
+
+  -- Server Room UPS B1: 2 incidents (< 3 -> Insufficient history)
+  ('22222222-2222-4222-8222-222222222224', '11111111-1111-4111-8111-111111111105', now() - interval '72 days', 'Demo IT', '[DEMO] Dust filter airflow alert logged on Server Room UPS B1 in Block B Floor 1.', 'Minor airflow filter notice on Server Room UPS B1.', 'Block B', 'Floor 1', 'ups', 'other', 'low', 'analysed', 'matched', 'Matched [DEMO] Server Room UPS B1.', true),
+  ('22222222-2222-4222-8222-222222222225', '11111111-1111-4111-8111-111111111105', now() - interval '42 days', 'Demo IT', '[DEMO] UPS B1 Block B Floor 1 brief utility voltage sag handled normally.', 'Minor utility voltage sag absorbed by Server Room UPS B1.', 'Block B', 'Floor 1', 'ups', 'electrical', 'low', 'analysed', 'matched', 'Matched [DEMO] Server Room UPS B1.', true)
+on conflict (id) do nothing;
+
+insert into public.maintenance_records (
+  id, asset_id, performed_at, maintenance_type, notes, performed_by, is_demo
+) values
+  ('33333333-3333-4333-8333-333333333301', '11111111-1111-4111-8111-111111111101', now() - interval '46 days', 'corrective', '[DEMO] Cleaned condenser fins and reset overload relay on Water Cooler B2-01.', 'Demo Tech A', true),
+  ('33333333-3333-4333-8333-333333333302', '11111111-1111-4111-8111-111111111102', now() - interval '62 days', 'preventive', '[DEMO] Quarterly filter swap and coil chemical wash on Chiller HVAC A3.', 'Demo HVAC Team', true),
+  ('33333333-3333-4333-8333-333333333303', '11111111-1111-4111-8111-111111111103', now() - interval '25 days', 'inspection', '[DEMO] Door track lubrication and leveling sensor calibration on Elevator A1.', 'Demo Lift Contractor', true),
+  ('33333333-3333-4333-8333-333333333304', '11111111-1111-4111-8111-111111111104', now() - interval '15 days', 'preventive', '[DEMO] Oil sample, coolant top-up, and 45-min load test passed on Generator C-B1.', 'Demo Power Tech', true),
+  ('33333333-3333-4333-8333-333333333305', '11111111-1111-4111-8111-111111111105', now() - interval '20 days', 'preventive', '[DEMO] Replaced flagged battery cell B3 and verified inverter load transfer on UPS B1.', 'Demo IT Facilities', true)
+on conflict (id) do nothing;
