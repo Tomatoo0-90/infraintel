@@ -1,387 +1,277 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AlertTriangle, ArrowLeft, CalendarClock, Info, MapPin, Users, Wrench } from 'lucide-react';
+import { FailureTimeline } from '@/components/charts';
+import { WorkOrderPanel } from '@/components/WorkOrderPanel';
 import {
-  AlertTriangle,
-  ArrowLeft,
-  CalendarClock,
-  Info,
-  ShieldAlert,
-  Wrench,
-} from 'lucide-react';
-import { Navbar } from '@/components/Navbar';
-import { RiskBadge } from '@/components/RiskBadge';
+  Card,
+  DemoTag,
+  EmptyState,
+  Meter,
+  PriorityBadge,
+  RiskBadge,
+  ScoreRing,
+  SectionHeader,
+  Tag,
+  buttonSecondary,
+  cx,
+} from '@/components/ui';
 import { getAssetBundle } from '@/lib/db/repository';
-import { predictNextFailure } from '@/lib/prediction/predictNextFailure';
-import { calculateAssetRisk } from '@/lib/risk/calculateRisk';
+import { displayName, formatDate, relativeDays, titleCase } from '@/lib/format';
+import { buildAssetInsights, draftWorkOrder } from '@/lib/insights/insights';
+import { getRiskLevel } from '@/lib/risk/calculateRisk';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const { asset } = await getAssetBundle(id);
-  return {
-    title: asset ? asset.name : 'Asset Detail',
-  };
+  return { title: asset ? displayName(asset.name) : 'Asset' };
 }
 
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+const FACTOR_HELP: Record<string, string> = {
+  frequency: 'How often it has been reported recently.',
+  severity: 'How serious those reports were.',
+  recurrence: 'Whether the same kind of failure keeps coming back.',
+  maintenance_criticality: 'Overdue servicing plus how important the asset is.',
+};
 
-type TimelineEvent =
-  | {
-      kind: 'incident';
-      id: string;
-      at: string;
-      title: string;
-      description: string;
-      severity: 'low' | 'medium' | 'high' | 'critical';
-      category: string;
-      analysisStatus: string;
-      matchStatus: string;
-      isDemo: boolean;
-    }
-  | {
-      kind: 'maintenance';
-      id: string;
-      at: string;
-      title: string;
-      description: string;
-      performedBy: string;
-      maintenanceType: string;
-    };
-
-export default async function AssetDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function AssetDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { mode, asset, incidents, maintenanceRecords } = await getAssetBundle(id);
-
-  if (!asset) {
-    notFound();
-  }
+  const { asset, incidents, maintenanceRecords } = await getAssetBundle(id);
+  if (!asset) notFound();
 
   const now = new Date();
-  const risk = calculateAssetRisk(asset, incidents, maintenanceRecords, now);
-  const prediction = predictNextFailure(incidents.map((i) => i.reported_at));
+  const [insight] = buildAssetInsights([asset], incidents, maintenanceRecords, now);
+  const { risk, prediction, recommendation } = insight;
+  const workOrder = draftWorkOrder(insight, now);
 
-  const timeline: TimelineEvent[] = [
-    ...incidents.map(
-      (inc): TimelineEvent => ({
-        kind: 'incident',
-        id: inc.id,
-        at: inc.reported_at,
-        title: inc.summary || inc.raw_description,
-        description: inc.raw_description,
-        severity: inc.severity,
-        category: inc.issue_category,
-        analysisStatus: inc.analysis_status,
-        matchStatus: inc.match_status,
-        isDemo: inc.is_demo,
-      })
-    ),
-    ...maintenanceRecords.map(
-      (rec): TimelineEvent => ({
-        kind: 'maintenance',
-        id: rec.id,
-        at: rec.performed_at,
-        title: `${rec.maintenance_type} maintenance`,
-        description: rec.notes,
-        performedBy: rec.performed_by,
-        maintenanceType: rec.maintenance_type,
-      })
-    ),
+  const events = [
+    ...incidents.map((inc) => ({ kind: 'incident' as const, at: inc.reported_at, inc })),
+    ...maintenanceRecords.map((rec) => ({ kind: 'maintenance' as const, at: rec.performed_at, rec })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
   return (
-    <div className="flex-1 flex flex-col">
-      <Navbar activePath="/assets" dataSourceMode={mode} />
+    <div className="space-y-6">
+      <Link href="/assets" className="no-print inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        All assets
+      </Link>
 
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 focus:outline-none"
-      >
-        {/* Back & Asset Header */}
-        <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white mb-3 rounded py-0.5"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Command Center
-          </Link>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-xs border border-slate-700">
-                  {asset.asset_code}
-                </span>
-                {asset.is_demo && (
-                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 font-mono text-xs border border-amber-500/40">
-                    DEMO ASSET
-                  </span>
-                )}
-                <RiskBadge level={asset.criticality} label={`criticality: ${asset.criticality}`} />
-              </div>
-              <h1 className="text-2xl font-bold text-white">{asset.name}</h1>
-              <p className="text-sm text-slate-300 mt-1">
-                {asset.building} · {asset.floor}
-                {asset.location_detail ? ` · ${asset.location_detail}` : ''} · Type:{' '}
-                <code className="font-mono text-slate-100">{asset.asset_type}</code>
-              </p>
+      <Card className="p-5 sm:p-7" aria-labelledby="asset-title">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Tag>{asset.asset_code}</Tag>
+              <Tag>{titleCase(asset.asset_type)}</Tag>
+              <DemoTag isDemo={asset.is_demo} />
+              <RiskBadge level={asset.criticality} prefix="Importance" size="xs" />
             </div>
-
-            <div className="flex items-center gap-4 shrink-0">
-              <div className="text-right">
-                <div className="text-xs text-slate-300 uppercase font-mono">Risk Score</div>
-                <div className="text-4xl font-bold font-mono text-white tabular-nums">
-                  {risk.score}
-                  <span className="text-base text-slate-300 font-normal">/100</span>
-                </div>
+            <h1 id="asset-title" className="mt-3 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {displayName(asset.name)}
+            </h1>
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+                {[asset.building, asset.floor, asset.location_detail].filter(Boolean).join(' · ')}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-4 w-4" aria-hidden="true" />
+                {recommendation.department}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Wrench className="h-4 w-4" aria-hidden="true" />
+                Service every {asset.maintenance_interval_days} days
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-5">
+            <ScoreRing score={risk.score} level={risk.level} />
+            <div>
+              <p className="text-xs text-muted">Risk level</p>
+              <div className="mt-1">
+                <RiskBadge level={risk.level} />
               </div>
-              <RiskBadge level={risk.level} />
+              <p className="mt-3 text-xs text-muted">Incidents</p>
+              <p className="text-sm text-ink tabular">
+                {risk.incidents90d} in 90 days · {risk.incidents30d} in 30 days
+              </p>
             </div>
           </div>
         </div>
+      </Card>
 
-        {/* Risk Breakdown + Prediction Grid */}
-        <section aria-label="Risk analysis and failure prediction" className="grid lg:grid-cols-2 gap-6">
-          {/* Risk Breakdown */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-slate-100 uppercase tracking-wider">
-                  Risk Breakdown
-                </h2>
-              </div>
-              <span className="text-xs font-mono text-slate-300">
-                Pure Rule Engine (0-100)
+      <Card
+        className={cx('p-5 sm:p-6', recommendation.priority === 'P1' && 'border-risk-critical/40')}
+        aria-labelledby="rec-heading"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <PriorityBadge priority={recommendation.priority} />
+          <span className="text-xs text-muted">Complete by {formatDate(recommendation.dueBy)}</span>
+        </div>
+        <h2 id="rec-heading" className="mt-3 text-lg font-semibold text-ink">
+          {recommendation.headline}
+        </h2>
+        <p className="mt-1 max-w-3xl text-sm text-muted">{recommendation.action}</p>
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Why">
+          {recommendation.reasons.map((r) => (
+            <li key={r}>
+              <Tag>{r}</Tag>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-5">
+          <WorkOrderPanel draft={workOrder} />
+        </div>
+      </Card>
+
+      <Card className="p-5 sm:p-6" aria-labelledby="timeline-heading">
+        <SectionHeader
+          id="timeline-heading"
+          title="Failure history and prediction"
+          description="Each dot is a reported failure. The shaded band is when the next one is statistically most likely."
+        />
+        {incidents.length === 0 && maintenanceRecords.length === 0 ? (
+          <EmptyState title="No history yet" description="Reports for this asset will appear here." />
+        ) : (
+          <FailureTimeline incidents={incidents} maintenanceRecords={maintenanceRecords} prediction={prediction} now={now} />
+        )}
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="p-5 sm:p-6" aria-labelledby="factors-heading">
+          <SectionHeader
+            id="factors-heading"
+            title="Why this score"
+            description="The score is plain arithmetic over four factors, so anyone can check it."
+          />
+          <ul className="space-y-5">
+            {risk.factors.map((f) => (
+              <li key={f.key}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-ink">{f.label}</span>
+                  <span className="text-sm text-muted tabular">
+                    <span className="font-semibold text-ink">{f.points}</span> / {f.maxPoints}
+                  </span>
+                </div>
+                <p className="mb-2 mt-0.5 text-xs text-faint">{FACTOR_HELP[f.key]}</p>
+                <Meter value={f.points} max={f.maxPoints} level={getRiskLevel((f.points / f.maxPoints) * 100)} label={f.label} />
+                <p className="mt-1.5 text-xs text-muted">{f.detail}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 border-t border-line pt-4 text-xs text-muted">
+            Total {risk.factors.map((f) => f.points).join(' + ')} = <span className="font-semibold text-ink">{risk.score}</span>. Levels: 0-24 low,
+            25-49 medium, 50-74 high, 75-100 critical.
+          </p>
+        </Card>
+
+        <Card className="p-5 sm:p-6" aria-labelledby="pred-heading">
+          <SectionHeader
+            id="pred-heading"
+            title="Next-failure prediction"
+            description="Based only on the gaps between this asset's past failures."
+            action={
+              <span className="inline-flex items-center gap-1 text-xs text-accent">
+                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                Statistical estimate
               </span>
-            </div>
-
-            <div className="space-y-4">
-              {risk.factors.map((factor) => {
-                const pct = Math.round((factor.points / factor.maxPoints) * 100);
-                return (
-                  <div key={factor.key} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-100 font-medium">{factor.label}</span>
-                      <span className="font-mono text-slate-100 tabular-nums">
-                        {factor.points} / {factor.maxPoints}
-                      </span>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-label={factor.label}
-                      aria-valuenow={factor.points}
-                      aria-valuemin={0}
-                      aria-valuemax={factor.maxPoints}
-                      className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden"
-                    >
-                      <div
-                        className="h-full bg-amber-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <p className="text-xs text-slate-300">{factor.detail}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Prediction Card */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6 flex flex-col justify-between space-y-5">
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CalendarClock className="h-4 w-4 text-sky-300" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-slate-100 uppercase tracking-wider">
-                    Next-Failure Window (MTBF)
-                  </h2>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-200 text-xs font-mono">
-                  Statistical Estimate
-                </span>
-              </div>
-
-              {prediction.status === 'insufficient_history' ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/75 p-5 space-y-2">
-                  <div className="text-lg font-semibold text-slate-100 font-mono">
-                    {prediction.label}
-                  </div>
-                  <p className="text-sm text-slate-300">
-                    Only {prediction.incidentCount} incident(s) recorded. At least 3 historical incidents are required to compute MTBF and standard deviation of inter-failure gaps.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/75 p-3">
-                      <div className="text-xs text-slate-300">MTBF</div>
-                      <div className="text-xl font-bold font-mono text-white mt-1 tabular-nums">
-                        {prediction.mtbfDays}d
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/75 p-3">
-                      <div className="text-xs text-slate-300">Std Dev</div>
-                      <div className="text-xl font-bold font-mono text-white mt-1 tabular-nums">
-                        ±{prediction.stdDevDays}d
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/75 p-3">
-                      <div className="text-xs text-slate-300">Last Failure</div>
-                      <div className="text-sm font-semibold font-mono text-slate-100 mt-1.5">
-                        {prediction.lastFailureAt
-                          ? formatDateTime(prediction.lastFailureAt)
-                          : '-'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {prediction.predictedWindow && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-950/25 p-4 space-y-1.5">
-                      <div className="text-xs font-mono uppercase text-amber-200">
-                        Predicted Window (Last Failure + MTBF ± Std Dev)
-                      </div>
-                      <div className="text-lg font-bold font-mono text-white">
-                        {formatDateTime(prediction.predictedWindow.earliestAt)} -{' '}
-                        {formatDateTime(prediction.predictedWindow.latestAt)}
-                      </div>
-                      <div className="text-xs text-slate-200">
-                        Expected midpoint:{' '}
-                        <span className="font-mono text-amber-200">
-                          {formatDateTime(prediction.predictedWindow.expectedAt)}
-                        </span>{' '}
-                        (+{prediction.predictedWindow.expectedInDaysFromLast}d after last failure)
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-lg border border-slate-800 bg-slate-950/85 p-3 flex items-start gap-2 text-xs text-slate-300">
-              <Info className="h-4 w-4 text-sky-300 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{prediction.disclaimer}</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Chronological Timeline */}
-        <section
-          aria-labelledby="asset-timeline-heading"
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-            <div>
-              <h2
-                id="asset-timeline-heading"
-                className="text-sm font-semibold text-slate-100 uppercase tracking-wider"
-              >
-                Asset Timeline (Incidents & Maintenance)
-              </h2>
-              <p className="text-xs text-slate-300 mt-0.5">
-                {incidents.length} incidents · {maintenanceRecords.length} maintenance records
+            }
+          />
+          {prediction.status === 'insufficient_history' || !prediction.predictedWindow ? (
+            <div className="rounded-xl bg-surface-2 p-5">
+              <p className="font-medium text-ink">Not enough history to predict yet</p>
+              <p className="mt-1 text-sm text-muted">
+                Only {prediction.incidentCount} failure(s) recorded. INFRAINTEL needs at least 3 to measure the time between failures, so it does not
+                guess.
               </p>
             </div>
-            <Link
-              href="/report"
-              className="text-xs font-medium text-amber-300 hover:text-amber-200 rounded px-1.5 py-1"
-            >
-              + Log New Incident
-            </Link>
-          </div>
-
-          {timeline.length === 0 ? (
-            <p className="text-sm text-slate-300">No events recorded for this asset yet.</p>
           ) : (
-            <div className="space-y-3">
-              {timeline.map((event) => (
-                <div
-                  key={`${event.kind}-${event.id}`}
-                  className="rounded-lg border border-slate-800 bg-slate-950/75 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 h-7 w-7 rounded-md flex items-center justify-center shrink-0 border ${
-                        event.kind === 'incident'
-                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                      }`}
-                    >
-                      {event.kind === 'incident' ? (
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      ) : (
-                        <Wrench className="h-3.5 w-3.5" />
-                      )}
-                    </span>
-
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-white break-words">
-                          {event.title}
-                        </span>
-                        {event.kind === 'incident' ? (
-                          <>
-                            {!event.isDemo ? (
-                              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-mono text-xs border border-emerald-500/40">
-                                Live report
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-xs border border-slate-700">
-                                [DEMO]
-                              </span>
-                            )}
-                            <RiskBadge level={event.severity} />
-                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-xs">
-                              {event.category}
-                            </span>
-                            {event.analysisStatus === 'not_analysed' && (
-                              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-xs">
-                                not analysed
-                              </span>
-                            )}
-                            {event.matchStatus === 'needs_review' && (
-                              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 font-mono text-xs">
-                                needs review
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-mono text-xs border border-emerald-500/40">
-                            {event.maintenanceType} · {event.performedBy}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-300 break-words">{event.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="text-xs font-mono text-slate-300 shrink-0">
-                    {formatDateTime(event.at)}
-                  </div>
+            <div className="space-y-4">
+              <div className="rounded-xl border border-accent/40 bg-accent/5 p-5">
+                <p className="text-xs text-muted">Most likely next failure</p>
+                <p className="mt-1 text-2xl font-semibold text-ink">{formatDate(prediction.predictedWindow.expectedAt)}</p>
+                <p className="text-sm text-accent">{relativeDays(prediction.predictedWindow.expectedAt, now)}</p>
+                <p className="mt-3 text-sm text-muted">
+                  Window: {formatDate(prediction.predictedWindow.earliestAt)} to {formatDate(prediction.predictedWindow.latestAt)}
+                </p>
+              </div>
+              <dl className="grid grid-cols-3 gap-3">
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <dt className="text-xs text-muted">Fails every</dt>
+                  <dd className="mt-0.5 text-lg font-semibold text-ink tabular">~{prediction.mtbfDays}d</dd>
                 </div>
-              ))}
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <dt className="text-xs text-muted">Variation</dt>
+                  <dd className="mt-0.5 text-lg font-semibold text-ink tabular">±{prediction.stdDevDays}d</dd>
+                </div>
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <dt className="text-xs text-muted">Based on</dt>
+                  <dd className="mt-0.5 text-lg font-semibold text-ink tabular">{prediction.incidentCount} failures</dd>
+                </div>
+              </dl>
             </div>
           )}
-        </section>
-      </main>
+          <p className="mt-4 flex items-start gap-2 text-xs text-muted">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {prediction.disclaimer}
+          </p>
+        </Card>
+      </div>
+
+      <Card className="p-5 sm:p-6" aria-labelledby="log-heading">
+        <SectionHeader
+          id="log-heading"
+          title="Activity log"
+          description={`${incidents.length} incidents · ${maintenanceRecords.length} maintenance visits`}
+          action={
+            <Link href="/report" className={cx(buttonSecondary, 'no-print py-2')}>
+              Report an issue
+            </Link>
+          }
+        />
+        {events.length === 0 ? (
+          <EmptyState title="No activity recorded" />
+        ) : (
+          <ol className="relative space-y-4 border-l border-line pl-6">
+            {events.map((e) => (
+              <li key={`${e.kind}-${e.kind === 'incident' ? e.inc.id : e.rec.id}`} className="relative">
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    'absolute -left-[33px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface',
+                    e.kind === 'incident' ? 'bg-risk-high/20 text-risk-high' : 'bg-risk-low/20 text-risk-low'
+                  )}
+                >
+                  {e.kind === 'incident' ? <AlertTriangle className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted tabular">{formatDate(e.at)}</span>
+                  {e.kind === 'incident' ? (
+                    <>
+                      <span className="text-xs font-medium text-ink">Incident</span>
+                      <RiskBadge level={e.inc.severity} size="xs" />
+                      <Tag>{titleCase(e.inc.issue_category)}</Tag>
+                      <DemoTag isDemo={e.inc.is_demo} />
+                      {e.inc.match_status === 'needs_review' && <Tag tone="warn">Needs review</Tag>}
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-xs font-medium text-ink">Maintenance</span>
+                      <Tag tone="live">{titleCase(e.rec.maintenance_type)}</Tag>
+                      <span className="text-xs text-muted">by {e.rec.performed_by}</span>
+                    </>
+                  )}
+                </div>
+                <p className="mt-1 text-sm text-ink">
+                  {(e.kind === 'incident' ? e.inc.summary || e.inc.raw_description : e.rec.notes).replace(/^\[DEMO\]\s*/, '')}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
     </div>
   );
 }

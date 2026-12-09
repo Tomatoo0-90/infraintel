@@ -1,390 +1,308 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, Inbox, Repeat, ShieldAlert, Wrench } from 'lucide-react';
+import { RankedBars, RiskDistributionBar, TrendChart } from '@/components/charts';
 import {
-  AlertTriangle,
-  ArrowRight,
-  Clock,
-  Cpu,
-  Flame,
-  Repeat,
-  SearchCheck,
-} from 'lucide-react';
-import { Navbar } from '@/components/Navbar';
-import { RiskBadge } from '@/components/RiskBadge';
-import {
-  SimpleIncidentsBarChart,
-  type AssetBarDatum,
-} from '@/components/SimpleIncidentsBarChart';
+  Card,
+  DemoTag,
+  EmptyState,
+  PageHeader,
+  PriorityBadge,
+  RiskBadge,
+  SectionHeader,
+  Tag,
+  buttonPrimary,
+  buttonSecondary,
+  cx,
+} from '@/components/ui';
 import { getAllData } from '@/lib/db/repository';
-import { predictNextFailure } from '@/lib/prediction/predictNextFailure';
-import { calculateAssetRisk } from '@/lib/risk/calculateRisk';
+import { displayName, formatShortDate, relativeDays, titleCase } from '@/lib/format';
+import {
+  buildAssetInsights,
+  categoryBreakdown,
+  riskDistribution,
+  weeklyIncidentTrend,
+  type AssetInsight,
+} from '@/lib/insights/insights';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Command Center' };
 
-export const metadata: Metadata = {
-  title: 'Command Center',
+const TIMING_LABEL: Record<AssetInsight['timing'], string> = {
+  overdue: 'Window passed - check now',
+  due_now: 'Failure window open now',
+  due_soon: 'Window opens within 14 days',
+  later: 'Next window later',
+  insufficient_history: 'Not enough history yet',
 };
 
-function formatShortDate(iso: string | null): string {
-  if (!iso) return '-';
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
+function StatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = 'neutral',
+}: {
+  label: string;
+  value: string | number;
+  hint: string;
+  icon: typeof AlertTriangle;
+  tone?: 'neutral' | 'alert' | 'accent';
+}) {
+  return (
+    <Card as="div" className="p-5">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted">{label}</p>
+        <span
+          aria-hidden="true"
+          className={cx(
+            'flex h-8 w-8 items-center justify-center rounded-lg',
+            tone === 'alert' ? 'bg-risk-critical/10 text-risk-critical' : tone === 'accent' ? 'bg-accent/10 text-accent' : 'bg-surface-3 text-muted'
+          )}
+        >
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <p className="mt-3 text-3xl font-semibold tracking-tight text-ink tabular">{value}</p>
+      <p className="mt-1 text-xs text-muted">{hint}</p>
+    </Card>
+  );
 }
 
 export default async function CommandCenterPage() {
-  const { mode, assets, incidents, maintenanceRecords } = await getAllData();
+  const { assets, incidents, maintenanceRecords } = await getAllData();
   const now = new Date();
+  const insights = buildAssetInsights(assets, incidents, maintenanceRecords, now);
 
-  const enrichedAssets = assets
-    .map((asset) => {
-      const assetIncidents = incidents.filter((i) => i.asset_id === asset.id);
-      const risk = calculateAssetRisk(asset, assetIncidents, maintenanceRecords, now);
-      const prediction = predictNextFailure(
-        assetIncidents.map((i) => i.reported_at)
-      );
-      return {
-        asset,
-        risk,
-        prediction,
-        totalIncidents: assetIncidents.length,
-      };
-    })
-    .sort((a, b) => b.risk.score - a.risk.score);
-
-  const highRiskAssets = enrichedAssets.filter((item) => item.risk.isHighRisk);
-
-  const recurringAlerts = enrichedAssets
-    .flatMap((item) =>
-      item.risk.recurringCategories.map((rec) => ({
-        asset: item.asset,
-        category: rec.category,
-        count: rec.count,
-        riskLevel: item.risk.level,
-        score: item.risk.score,
-      }))
-    )
-    .filter((alert) => alert.count >= 3)
-    .sort((a, b) => b.count - a.count || b.score - a.score);
-
-  const needsReviewIncidents = incidents.filter(
-    (inc) => inc.match_status === 'needs_review' || inc.analysis_status === 'not_analysed'
-  );
-
-  const incidents90dCount = enrichedAssets.reduce(
-    (sum, item) => sum + item.risk.incidents90d,
-    0
-  );
-
-  const barChartData: AssetBarDatum[] = enrichedAssets.map((item) => ({
-    assetId: item.asset.id,
-    assetCode: item.asset.asset_code,
-    name: item.asset.name,
-    incidentCount: item.risk.incidents90d,
-    riskLevel: item.risk.level,
-  }));
+  const attention = insights
+    .filter((i) => i.recommendation.priority === 'P1' || i.recommendation.priority === 'P2')
+    .sort((a, b) => a.recommendation.priority.localeCompare(b.recommendation.priority) || b.risk.score - a.risk.score);
+  const recurring = insights.filter((i) => (i.risk.recurringCategories[0]?.count ?? 0) >= 3);
+  const upcoming = insights
+    .filter((i) => i.prediction.predictedWindow && i.timing !== 'later')
+    .sort(
+      (a, b) =>
+        new Date(a.prediction.predictedWindow!.expectedAt).getTime() -
+        new Date(b.prediction.predictedWindow!.expectedAt).getTime()
+    );
+  const incidents90d = insights.reduce((s, i) => s + i.risk.incidents90d, 0);
+  const incidents30d = insights.reduce((s, i) => s + i.risk.incidents30d, 0);
+  const triage = incidents.filter((i) => i.match_status === 'needs_review' || i.analysis_status === 'not_analysed');
+  const trend = weeklyIncidentTrend(incidents, now, 13);
+  const distribution = riskDistribution(insights);
+  const categories = categoryBreakdown(incidents, now, 90);
+  const assetName = new Map(assets.map((a) => [a.id, displayName(a.name)]));
 
   return (
-    <div className="flex-1 flex flex-col">
-      <Navbar activePath="/" dataSourceMode={mode} />
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Command Center · last 90 days"
+        title="Infrastructure health at a glance"
+        description="Every complaint is linked to an asset, repeated failures are detected automatically, and each asset gets an explainable risk score and a predicted next failure."
+        actions={
+          <>
+            <Link href="/report" className={buttonPrimary}>
+              Report an issue
+            </Link>
+            <Link href="/assets" className={buttonSecondary}>
+              Browse assets
+            </Link>
+          </>
+        }
+      />
 
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 focus:outline-none"
-      >
-        {/* Header banner */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300 mb-1.5">
-              <span>INFRAINTEL</span>
-              <span aria-hidden="true">·</span>
-              <span>DEMO Environment</span>
-              <span aria-hidden="true">·</span>
-              <span>90-Day Window</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Command Center
-            </h1>
-            <p className="text-sm text-slate-300 mt-1">
-              From incidents to intelligence: live asset risk posture, recurring failure alerts, and statistical MTBF estimates.
-            </p>
-          </div>
-          <Link
-            href="/report"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors shrink-0"
-          >
-            Report New Incident
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
+      <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard label="Need attention" value={attention.length} hint={`of ${assets.length} monitored assets (priority P1-P2)`} icon={ShieldAlert} tone="alert" />
+        <StatCard label="Repeated failures" value={recurring.length} hint="assets with 3+ same-type failures in 90 days" icon={Repeat} />
+        <StatCard label="Predicted soon" value={upcoming.length} hint="failure window open, passed, or opening in 14 days" icon={CalendarClock} tone="accent" />
+        <StatCard label="Incidents (90 days)" value={incidents90d} hint={`${incidents30d} in the last 30 days`} icon={Inbox} />
+      </section>
 
-        {/* KPI Strip */}
-        <section aria-label="Key operational metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Monitored Assets</span>
-              <Cpu className="h-4 w-4 text-slate-300" aria-hidden="true" />
-            </div>
-            <div className="text-3xl font-bold font-mono text-white mt-2 tabular-nums">
-              {assets.length}
-            </div>
-            <div className="text-xs text-slate-300 mt-1">Clearly labelled DEMO fleet</div>
-          </div>
-
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4">
-            <div className="flex items-center justify-between text-xs text-rose-200">
-              <span>High / Critical Risk</span>
-              <Flame className="h-4 w-4 text-rose-300" aria-hidden="true" />
-            </div>
-            <div className="text-3xl font-bold font-mono text-rose-100 mt-2 tabular-nums">
-              {highRiskAssets.length}
-            </div>
-            <div className="text-xs text-rose-200 mt-1">
-              Score ≥ 50 / 100
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Incidents (90d)</span>
-              <Clock className="h-4 w-4 text-slate-300" aria-hidden="true" />
-            </div>
-            <div className="text-3xl font-bold font-mono text-white mt-2 tabular-nums">
-              {incidents90dCount}
-            </div>
-            <div className="text-xs text-slate-300 mt-1">
-              {incidents.length} total logged
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4">
-            <div className="flex items-center justify-between text-xs text-amber-200">
-              <span>Recurring & Review Flags</span>
-              <Repeat className="h-4 w-4 text-amber-300" aria-hidden="true" />
-            </div>
-            <div className="text-3xl font-bold font-mono text-amber-100 mt-2 tabular-nums">
-              {recurringAlerts.length} / {needsReviewIncidents.length}
-            </div>
-            <div className="text-xs text-amber-200 mt-1">
-              Recurring alerts / Needs review
-            </div>
-          </div>
-        </section>
-
-        {/* Recurring Alerts */}
-        <section
-          aria-labelledby="recurring-alerts-heading"
-          className="rounded-xl border border-amber-500/40 bg-slate-900/75 p-5"
-        >
-          <div className="flex items-center gap-2 mb-4">
-            <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0" aria-hidden="true" />
-            <h2
-              id="recurring-alerts-heading"
-              className="text-sm font-semibold text-amber-200 uppercase tracking-wider"
-            >
-              Recurring Failure Alerts (≥ 3 same-category incidents in 90d)
-            </h2>
-          </div>
-
-          {recurringAlerts.length === 0 ? (
-            <p className="text-sm text-slate-300">No recurring failure clusters detected.</p>
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {recurringAlerts.map((alert) => (
+      <Card className="p-5 sm:p-6" aria-labelledby="attention-heading">
+        <SectionHeader
+          id="attention-heading"
+          title="Needs attention this week"
+          description="Ranked by priority. Every reason below is computed from the asset's real history, not written by AI."
+          action={
+            <Link href="/assets" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+              All assets <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          }
+        />
+        {attention.length === 0 ? (
+          <EmptyState title="Nothing urgent right now" description="No asset is at P1 or P2 priority." />
+        ) : (
+          <ol className="divide-y divide-line">
+            {attention.map((item) => (
+              <li key={item.asset.id} className="py-4 first:pt-0 last:pb-0">
                 <Link
-                  key={`${alert.asset.id}-${alert.category}`}
-                  href={`/assets/${alert.asset.id}`}
-                  className="block rounded-lg border border-slate-800 hover:border-amber-500/60 bg-slate-950/85 p-4 transition-colors"
+                  href={`/assets/${item.asset.id}`}
+                  className="group grid gap-3 rounded-xl p-2 -m-2 transition-colors hover:bg-surface-2 md:grid-cols-[1fr_auto] md:items-center"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white">
-                        {alert.asset.name}
-                      </div>
-                      <div className="text-xs text-slate-300 mt-0.5">
-                        {alert.asset.building} · {alert.asset.floor}
-                      </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PriorityBadge priority={item.recommendation.priority} />
+                      <span className="font-semibold text-ink">{displayName(item.asset.name)}</span>
+                      <span className="text-sm text-muted">
+                        {item.asset.building} · {item.asset.floor}
+                      </span>
+                      <DemoTag isDemo={item.asset.is_demo} />
                     </div>
-                    <RiskBadge level={alert.riskLevel} />
+                    <p className="mt-1.5 text-sm text-ink">{item.recommendation.headline}</p>
+                    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Reasons">
+                      {item.recommendation.reasons.slice(0, 3).map((r) => (
+                        <li key={r}>
+                          <Tag>{r}</Tag>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40 font-mono">
-                      {alert.count} recurring {alert.category} failures
-                    </span>
-                    <span className="text-slate-300 font-mono">Risk {alert.score}</span>
+                  <div className="flex items-center gap-4 md:justify-end">
+                    <div className="text-right">
+                      <p className="text-xs text-muted">{TIMING_LABEL[item.timing]}</p>
+                      {item.prediction.predictedWindow && (
+                        <p className="text-sm font-medium text-ink tabular">
+                          {formatShortDate(item.prediction.predictedWindow.earliestAt)} - {formatShortDate(item.prediction.predictedWindow.latestAt)}
+                        </p>
+                      )}
+                    </div>
+                    <RiskBadge level={item.risk.level} />
+                    <span className="text-lg font-semibold text-ink tabular w-8 text-right">{item.risk.score}</span>
+                    <ArrowUpRight className="h-4 w-4 text-faint transition-colors group-hover:text-accent" aria-hidden="true" />
                   </div>
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
 
-        {/* High-Risk & Monitored Assets Table */}
-        <section
-          aria-labelledby="asset-rankings-heading"
-          className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden"
-        >
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-            <div>
-              <h2
-                id="asset-rankings-heading"
-                className="text-sm font-semibold text-slate-100 uppercase tracking-wider"
-              >
-                Asset Risk Rankings & Failure Estimates
-              </h2>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Select any asset to inspect timeline, risk factor breakdown, and MTBF prediction window.
-              </p>
-            </div>
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card className="p-5 sm:p-6 xl:col-span-2" aria-labelledby="trend-heading">
+          <SectionHeader id="trend-heading" title="Incident trend" description="Reports per week over the last 13 weeks, stacked by severity." />
+          <TrendChart data={trend} />
+        </Card>
+        <Card className="p-5 sm:p-6" aria-labelledby="dist-heading">
+          <SectionHeader id="dist-heading" title="Asset risk mix" description="How many assets sit at each risk level." />
+          <RiskDistributionBar counts={distribution} />
+          <div className="mt-6">
+            <h3 className="mb-3 text-sm font-medium text-ink">Top problem types (90 days)</h3>
+            {categories.length === 0 ? (
+              <p className="text-sm text-muted">No incidents yet.</p>
+            ) : (
+              <RankedBars items={categories.slice(0, 4).map((c) => ({ label: titleCase(c.category), value: c.count }))} />
+            )}
           </div>
+        </Card>
+      </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-950/90 text-xs font-mono uppercase text-slate-300 border-b border-slate-800">
-                <tr>
-                  <th scope="col" className="px-5 py-3">Asset</th>
-                  <th scope="col" className="px-4 py-3">Location</th>
-                  <th scope="col" className="px-4 py-3">Risk Score</th>
-                  <th scope="col" className="px-4 py-3">90d Incidents</th>
-                  <th scope="col" className="px-4 py-3">Next-Failure Estimate*</th>
-                  <th scope="col" className="px-5 py-3 text-right">Inspect</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {enrichedAssets.map(({ asset, risk, prediction }) => (
-                  <tr key={asset.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="px-5 py-3.5">
-                      <div className="font-medium text-white">{asset.name}</div>
-                      <div className="text-xs text-slate-300 font-mono">
-                        {asset.asset_code} · {asset.asset_type}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-200">
-                      <div>{asset.building}</div>
-                      <div className="text-xs text-slate-300">{asset.floor}</div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-white tabular-nums w-7">
-                          {risk.score}
-                        </span>
-                        <RiskBadge level={risk.level} />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-mono text-slate-100 tabular-nums">
-                      {risk.incidents90d}{' '}
-                      <span className="text-xs text-slate-300">({risk.incidents30d} in 30d)</span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {prediction.status === 'estimated' && prediction.predictedWindow ? (
-                        <div>
-                          <div className="text-xs font-mono text-amber-200">
-                            {formatShortDate(prediction.predictedWindow.earliestAt)} -{' '}
-                            {formatShortDate(prediction.predictedWindow.latestAt)}
-                          </div>
-                          <div className="text-xs text-slate-300">
-                            MTBF {prediction.mtbfDays}d (±{prediction.stdDevDays}d)
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-xs font-mono text-slate-300">
-                          {prediction.label}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <Link
-                        href={`/assets/${asset.id}`}
-                        aria-label={`Inspect details for ${asset.name}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200 rounded px-1.5 py-1"
-                      >
-                        Details
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="px-5 py-2.5 bg-slate-950/75 border-t border-slate-800 text-xs text-slate-300">
-            *Next-failure windows are statistical estimates (last failure + MTBF ± std dev), not guarantees.
-          </div>
-        </section>
-
-        {/* Single Simple Bar Chart */}
-        <SimpleIncidentsBarChart data={barChartData} />
-
-        {/* Needs Review / Triage Queue */}
-        <section
-          aria-labelledby="triage-flags-heading"
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-5"
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <SearchCheck className="h-4 w-4 text-sky-300 shrink-0" aria-hidden="true" />
-            <h2
-              id="triage-flags-heading"
-              className="text-sm font-semibold text-slate-100 uppercase tracking-wider"
-            >
-              Triage Flags (Needs Review / Not Analysed)
-            </h2>
-          </div>
-
-          {needsReviewIncidents.length === 0 ? (
-            <p className="text-sm text-slate-300">All reported incidents are matched and analysed.</p>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card className="p-5 sm:p-6" aria-labelledby="upcoming-heading">
+          <SectionHeader
+            id="upcoming-heading"
+            title="Predicted failures"
+            description="Next-failure windows from each asset's own failure history (mean time between failures ± variation)."
+          />
+          {upcoming.length === 0 ? (
+            <EmptyState title="No failure windows in the next 14 days" />
           ) : (
-            <div className="space-y-2.5">
-              {needsReviewIncidents.slice(0, 6).map((inc) => (
-                <div
-                  key={inc.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/75 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!inc.is_demo ? (
-                        <span className="px-2 py-0.5 rounded text-xs font-mono bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">
-                          Live report
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded text-xs font-mono bg-slate-800 text-slate-200 border border-slate-700">
-                          [DEMO]
-                        </span>
-                      )}
-                      <span className="text-sm text-slate-100 break-words">{inc.raw_description}</span>
+            <ul className="space-y-3">
+              {upcoming.map((item) => (
+                <li key={item.asset.id}>
+                  <Link
+                    href={`/assets/${item.asset.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3.5 transition-colors hover:border-accent/50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-ink">{displayName(item.asset.name)}</p>
+                      <p className="text-xs text-muted">
+                        Every ~{item.prediction.mtbfDays} days (±{item.prediction.stdDevDays}) · {TIMING_LABEL[item.timing]}
+                      </p>
                     </div>
-                    <div className="text-xs text-slate-300">
-                      {inc.match_reason ?? 'Requires operator verification'} ·{' '}
-                      {formatShortDate(inc.reported_at)}
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold text-accent tabular">
+                        {formatShortDate(item.prediction.predictedWindow!.expectedAt)}
+                      </p>
+                      <p className="text-xs text-muted">{relativeDays(item.prediction.predictedWindow!.expectedAt, now)}</p>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {inc.match_status === 'needs_review' && (
-                      <span className="px-2 py-0.5 rounded text-xs font-mono bg-amber-500/20 text-amber-200 border border-amber-500/40">
-                        needs review
-                      </span>
-                    )}
-                    {inc.analysis_status === 'not_analysed' && (
-                      <span className="px-2 py-0.5 rounded text-xs font-mono bg-slate-800 text-slate-200 border border-slate-700">
-                        not analysed
-                      </span>
-                    )}
-                    {inc.asset_id && (
-                      <Link
-                        href={`/assets/${inc.asset_id}`}
-                        className="text-xs text-sky-300 hover:text-sky-200 font-medium rounded px-1 py-0.5"
-                      >
-                        View Asset →
-                      </Link>
-                    )}
-                  </div>
-                </div>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </section>
-      </main>
+        </Card>
+
+        <Card className="p-5 sm:p-6" aria-labelledby="triage-heading">
+          <SectionHeader
+            id="triage-heading"
+            title="Triage queue"
+            description="Reports the system was not sure about. A person should confirm the asset."
+            action={
+              <Link href="/incidents" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+                All incidents <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          />
+          {triage.length === 0 ? (
+            <EmptyState title="All reports are matched and analysed" />
+          ) : (
+            <ul className="space-y-3">
+              {triage.slice(0, 5).map((inc) => (
+                <li key={inc.id} className="rounded-xl border border-line bg-surface-2 p-3.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <DemoTag isDemo={inc.is_demo} />
+                    {inc.match_status === 'needs_review' && <Tag tone="warn">Needs review</Tag>}
+                    {inc.analysis_status === 'not_analysed' && <Tag>AI not used</Tag>}
+                    <span className="ml-auto text-xs text-muted">{formatShortDate(inc.reported_at)}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-ink">{inc.raw_description.replace(/^\[DEMO\]\s*/, '')}</p>
+                  {inc.asset_id && (
+                    <p className="mt-1 text-xs text-muted">
+                      Best guess:{' '}
+                      <Link href={`/assets/${inc.asset_id}`} className="text-accent hover:underline">
+                        {assetName.get(inc.asset_id) ?? 'asset'}
+                      </Link>
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Card className="p-5 sm:p-6" aria-labelledby="how-heading">
+        <div className="grid gap-6 md:grid-cols-[1fr_2fr] md:items-center">
+          <div>
+            <h2 id="how-heading" className="text-[15px] font-semibold text-ink">
+              How a complaint becomes intelligence
+            </h2>
+            <p className="mt-1 text-sm text-muted">Gemini reads the report. Everything after that is transparent, tested code.</p>
+            <Link href="/how-it-works" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+              See the full method <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { n: '1', t: 'Understand', d: 'Gemini extracts asset, place, type and severity' },
+              { n: '2', t: 'Match', d: 'Rules link the report to one asset or flag it' },
+              { n: '3', t: 'Score', d: 'Explainable 0-100 risk from 4 factors' },
+              { n: '4', t: 'Predict', d: 'Next failure from time between failures' },
+            ].map((s) => (
+              <li key={s.n} className="rounded-xl bg-surface-2 p-3">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent/15 text-xs font-bold text-accent">{s.n}</span>
+                <p className="mt-2 text-sm font-medium text-ink">{s.t}</p>
+                <p className="mt-0.5 text-xs text-muted">{s.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Card>
+
+      <p className="flex items-center gap-2 text-xs text-faint">
+        <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+        Assets and history marked &ldquo;Demo data&rdquo; are synthetic examples. New reports you submit are labelled &ldquo;Live report&rdquo;.
+      </p>
     </div>
   );
 }

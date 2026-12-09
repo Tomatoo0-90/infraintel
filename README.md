@@ -25,6 +25,18 @@ INFRAINTEL aligns with **Intelligence & Prediction** because it bridges the gap 
 3. **Recurrence Detection**: Aggregates 90-day incident categories per asset and flags recurring failure clusters (e.g., 4 recurring `cooling` failures on `[DEMO] Water Cooler B2-01` in Block B, Floor 2).
 4. **Weighted Risk Score (`0-100`)**: Pure functions in `src/lib/risk/` combine 90d/30d incident frequency (`0-30`), severity pressure (`0-25`), recurring failure patterns (`0-25`), and maintenance currency + asset criticality (`0-20`) into `low` (`0-24`), `medium` (`25-49`), `high` (`50-74`), and `critical` (`75-100`).
 5. **MTBF Next-Failure Prediction**: Pure functions in `src/lib/prediction/` sort incident timestamps, compute inter-failure gaps, and project `last failure + MTBF +/- sample standard deviation`. Assets with fewer than 3 incidents explicitly return **`"Insufficient history"`**. All predictions are labelled as statistical estimates, not guarantees.
+6. **Recommendations & Work-Order Drafts**: Pure functions in `src/lib/insights/` turn risk + recurrence + prediction timing into a priority (`P1` urgent to `P4` routine), a responsible team, a due date and a list of evidence-backed reasons. A work order can be drafted from that evidence, but it is always `draft_pending_approval` - a person must approve it.
+
+## Product Tour
+
+| Page | What it shows |
+|---|---|
+| `/` Command Center | Assets needing attention this week (with reasons), weekly incident trend by severity, asset risk mix, top problem types, predicted failures, triage queue |
+| `/assets` | Searchable, filterable asset cards with score, priority, repeat-failure tag and next predicted failure |
+| `/assets/[id]` | Score gauge, recommendation and work-order draft, failure-history timeline with the predicted window, score breakdown, prediction details, activity log |
+| `/incidents` | Every report with filters (type, severity, needs review, live only) and whether Gemini or the fallback read it |
+| `/report` | Plain-language report form with examples; shows step by step how the report was understood, matched and scored |
+| `/how-it-works` | The method, in plain language, for judges and users |
 
 ---
 
@@ -55,6 +67,7 @@ flowchart LR
 | Schema enforcement & graceful fallback | **Deterministic (Zod + keyword/floor parser)** | Untrusted AI output must never crash or drop a user report |
 | Asset matching & `"needs review"` flagging | **Deterministic (`src/lib/matching/`)** | Auditable, repeatable scoring across building, floor, and type signals |
 | Risk scoring (`0-100`) & recurrence detection | **Deterministic (`src/lib/risk/`)** | Explainable factor breakdown with zero black-box drift |
+| Priority, team, due date & work-order draft | **Deterministic (`src/lib/insights/`)** | Every reason shown is traceable to computed data; humans approve work orders |
 | MTBF & `+/-` std-dev next-failure window | **Deterministic (`src/lib/prediction/`)** | Transparent statistical math with `"Insufficient history"` guard (`< 3` incidents) |
 
 ---
@@ -127,5 +140,5 @@ npm.cmd run build
 ## Honest Limitations
 
 - **Heuristic risk weights**: The `0-100` risk scoring weights (frequency, severity, recurrence, maintenance currency/criticality) are domain heuristics and have **not** been statistically calibrated or validated against historical failure outcomes.
-- **No real authentication yet**: Access control is intentionally deferred in v1; the header displays a **`DEMO ROLE · Facilities Ops Lead`** badge only.
+- **No real authentication yet**: Access control is intentionally deferred in v1; the sidebar shows a demo role only. Work orders are drafted, not saved or assigned.
 - **Statistical estimation bounds**: MTBF prediction assumes roughly stationary failure intervals and requires at least 3 incidents (`>= 2` intervals); it is a statistical summary, not a physical wear model or guarantee.
