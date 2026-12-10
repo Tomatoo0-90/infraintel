@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Asset, Incident, MaintenanceRecord } from '@/lib/types';
+import { createTtlCache } from '@/lib/cache/ttlCache';
 import { createDemoSeed, type SeedDataset } from './demoSeed';
 
 export type DataSourceMode = 'supabase' | 'demo_local';
@@ -32,12 +33,23 @@ export function getSupabaseServerClient(): SupabaseClient | null {
   });
 }
 
-export async function getAllData(): Promise<{
+export interface DataSnapshot {
   mode: DataSourceMode;
   assets: Asset[];
   incidents: Incident[];
   maintenanceRecords: MaintenanceRecord[];
-}> {
+}
+
+/** Database reads are cached briefly; every write invalidates the cache immediately. */
+const DATA_TTL_MS = 30_000;
+const dataCache = createTtlCache<DataSnapshot>(DATA_TTL_MS);
+
+/** Returns all assets, incidents and maintenance records (cached for up to 30 s). */
+export async function getAllData(): Promise<DataSnapshot> {
+  return dataCache.get(loadAllData);
+}
+
+async function loadAllData(): Promise<DataSnapshot> {
   const supabase = getSupabaseServerClient();
   if (!supabase) {
     const store = getLocalDemoStore();
@@ -78,56 +90,28 @@ export async function getAllData(): Promise<{
   };
 }
 
+/**
+ * One asset with its own history. Served from the same cached snapshot as
+ * getAllData, so opening an asset page costs no extra database round trips.
+ */
 export async function getAssetBundle(assetId: string): Promise<{
   mode: DataSourceMode;
   asset: Asset | null;
   incidents: Incident[];
   maintenanceRecords: MaintenanceRecord[];
 }> {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) {
-    const store = getLocalDemoStore();
-    const asset = store.assets.find((a) => a.id === assetId) ?? null;
-    return {
-      mode: 'demo_local',
-      asset,
-      incidents: store.incidents
-        .filter((i) => i.asset_id === assetId)
-        .sort((a, b) => new Date(b.reported_at).getTime() - new Date(a.reported_at).getTime()),
-      maintenanceRecords: store.maintenanceRecords
-        .filter((m) => m.asset_id === assetId)
-        .sort((a, b) => new Date(b.performed_at).getTime() - new Date(a.performed_at).getTime()),
-    };
-  }
-
-  const [assetRes, incidentsRes, maintRes] = await Promise.all([
-    supabase.from('assets').select('*').eq('id', assetId).maybeSingle(),
-    supabase
-      .from('incidents')
-      .select('*')
-      .eq('asset_id', assetId)
-      .order('reported_at', { ascending: false }),
-    supabase
-      .from('maintenance_records')
-      .select('*')
-      .eq('asset_id', assetId)
-      .order('performed_at', { ascending: false }),
-  ]);
-
-  if (assetRes.error) throw new Error(`Supabase asset error: ${assetRes.error.message}`);
-  if (incidentsRes.error) {
-    throw new Error(`Supabase incidents error: ${incidentsRes.error.message}`);
-  }
-  if (maintRes.error) {
-    throw new Error(`Supabase maintenance_records error: ${maintRes.error.message}`);
-  }
-
+  const snapshot = await getAllData();
   return {
-    mode: 'supabase',
-    asset: (assetRes.data as Asset | null) ?? null,
-    incidents: (incidentsRes.data ?? []) as Incident[],
-    maintenanceRecords: (maintRes.data ?? []) as MaintenanceRecord[],
+    mode: snapshot.mode,
+    asset: snapshot.assets.find((a) => a.id === assetId) ?? null,
+    incidents: snapshot.incidents.filter((i) => i.asset_id === assetId),
+    maintenanceRecords: snapshot.maintenanceRecords.filter((m) => m.asset_id === assetId),
   };
+}
+
+/** Clears cached reads (used by tests and after writes). */
+export function invalidateDataCache(): void {
+  dataCache.invalidate();
 }
 
 export type NewIncidentPayload = Omit<Incident, 'id' | 'created_at'>;
@@ -145,6 +129,7 @@ export async function createIncident(payload: NewIncidentPayload): Promise<{
       created_at: new Date().toISOString(),
     };
     store.incidents.unshift(created);
+    dataCache.invalidate();
     return { mode: 'demo_local', incident: created };
   }
 
@@ -157,6 +142,7 @@ export async function createIncident(payload: NewIncidentPayload): Promise<{
   if (error) {
     throw new Error(`Supabase insert incident error: ${error.message}`);
   }
+  dataCache.invalidate();
 
   return { mode: 'supabase', incident: data as Incident };
 }

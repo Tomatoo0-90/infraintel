@@ -126,7 +126,16 @@ npm.cmd run build
 - **Supabase RLS posture**: Public/anon access is intended for read-only policies (`NEXT_PUBLIC_SUPABASE_ANON_KEY`), while writes are performed server-side.
 - **Input & AI output validation**: Request payloads are validated with Zod (`rawDescription` capped at 5,000 characters at the API boundary), and all Gemini responses are treated as untrusted input validated against `geminiExtractionSchema` before persistence.
 - **Generic error handling**: Unexpected server exceptions are logged server-side and return a generic HTTP `500` message without stack traces or internal details.
-- **HTTP security headers**: Configured in `next.config.ts` (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`).
+- **HTTP security headers**: Configured in `next.config.ts`: a Content-Security-Policy (same-origin only, `frame-ancestors 'none'`, `object-src 'none'`), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`, and no `X-Powered-By` header.
+- **Abuse protection**: `POST /api/incidents` is rate-limited to 10 reports per client per minute (`429` + `Retry-After`) and rejects bodies over 16 KB (`413`) before parsing.
+- **Key handling for Gemini**: The API key is sent in the `x-goog-api-key` header, never in the URL, and each call is aborted after 8 seconds so a slow model cannot hang a request.
+
+## Performance Notes
+
+- Database reads are cached for 30 seconds with a shared in-flight promise, so a burst of page views triggers one query; every write invalidates the cache immediately.
+- Asset pages are served from the same cached snapshot, so they need no extra database round trips.
+- Gemini is called only when a report is submitted, never on page views; risk, prediction and recommendations are pure, in-memory calculations.
+- Fonts are self-hosted (no third-party font requests); charts are plain SVG with no charting library.
 
 ---
 

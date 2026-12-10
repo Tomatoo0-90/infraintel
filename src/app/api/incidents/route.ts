@@ -1,9 +1,27 @@
 import { NextResponse } from 'next/server';
 import { handleSubmitIncident } from '@/lib/incidents/submitIncident';
+import { clientKey, createRateLimiter } from '@/lib/security/rateLimit';
 
 const MAX_DESCRIPTION_LENGTH = 5000;
+/** Hard cap on the raw request body, checked before parsing JSON. */
+export const MAX_BODY_BYTES = 16 * 1024;
+/** Each client may submit 10 reports per minute. */
+export const reportRateLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
 export async function POST(request: Request) {
+  const limit = reportRateLimiter.check(clientKey(request.headers));
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { ok: false, error: 'Too many reports from this device. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+    );
+  }
+
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ ok: false, error: 'Request body is too large.' }, { status: 413 });
+  }
+
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {

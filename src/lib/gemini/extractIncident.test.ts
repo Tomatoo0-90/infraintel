@@ -100,6 +100,10 @@ describe('Gemini output validation and fallback', () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toContain('gemini-2.5-pro-test:generateContent');
+    // The key must travel in a header, never in the URL.
+    expect(mockFetch.mock.calls[0][0]).not.toContain('test-key');
+    expect(mockFetch.mock.calls[0][1].headers['x-goog-api-key']).toBe('test-key');
+    expect(mockFetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     expect(result.analysisStatus).toBe('analysed');
     expect(result.extraction?.issueCategory).toBe('cooling');
   });
@@ -244,5 +248,23 @@ describe('DEMO seed dataset invariants', () => {
       (i) => i.asset_id === wc!.id && i.issue_category === 'cooling'
     );
     expect(wcCoolingFailures).toHaveLength(4);
+  });
+
+  it('falls back to not_analysed when Gemini is slower than the timeout', async () => {
+    const slowFetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')));
+        })
+    );
+    const result = await extractIncidentWithGemini('Lift stuck in Block A.', {
+      apiKey: 'test-key',
+      model: 'm',
+      fetchFn: slowFetch as unknown as typeof fetch,
+      timeoutMs: 20,
+    });
+    expect(result.analysisStatus).toBe('not_analysed');
+    expect(result.extraction).toBeNull();
+    expect(result.errorReason).toMatch(/timeout|aborted/i);
   });
 });

@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# Next.js regenerates this agent instruction file in dev; keep it out of the repo
+AGENTS.md
+CLAUDE.md

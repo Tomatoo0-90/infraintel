@@ -53,6 +53,9 @@ export interface ExtractionResult {
 
 type FetchLike = typeof fetch;
 
+/** Upper bound for one Gemini call before falling back to deterministic parsing. */
+export const GEMINI_TIMEOUT_MS = 8000;
+
 /**
  * Validates raw JSON text returned by Gemini against `geminiExtractionSchema`.
  * Handles optional markdown code fences cleanly.
@@ -79,11 +82,13 @@ export async function extractIncidentWithGemini(
     apiKey?: string;
     model?: string;
     fetchFn?: FetchLike;
+    timeoutMs?: number;
   }
 ): Promise<ExtractionResult> {
   const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
-  const model = (options?.model ?? process.env.GEMINI_MODEL)?.trim() || 'gemini-2.5-flash';
+  const model = (options?.model ?? process.env.GEMINI_MODEL)?.trim() || 'gemini-3.5-flash';
   const fetchFn = options?.fetchFn ?? fetch;
+  const timeoutMs = options?.timeoutMs ?? GEMINI_TIMEOUT_MS;
 
   if (!apiKey || !apiKey.trim()) {
     return {
@@ -110,13 +115,16 @@ export async function extractIncidentWithGemini(
   ].join('\n');
 
   try {
+    // The API key travels in a header, never in the URL, so it cannot leak into request logs.
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    )}:generateContent`;
 
     const response = await fetchFn(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      // Fail fast: a slow model must not hold the request open. The deterministic fallback takes over.
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {

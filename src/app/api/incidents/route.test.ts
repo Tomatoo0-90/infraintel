@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as submitModule from '@/lib/incidents/submitIncident';
-import { POST } from './route';
+import { MAX_BODY_BYTES, POST } from './route';
 
 describe('POST /api/incidents security & limits', () => {
   afterEach(() => {
@@ -54,4 +54,39 @@ describe('POST /api/incidents security & limits', () => {
     expect(JSON.stringify(payload)).not.toContain('at ');
     expect(consoleSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects bodies larger than the byte limit with HTTP 413 before parsing', async () => {
+    const spy = vi.spyOn(submitModule, 'handleSubmitIncident');
+    const request = new Request('http://localhost/api/incidents', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'content-length': String(MAX_BODY_BYTES + 1),
+        'x-forwarded-for': '198.51.100.20',
+      },
+      body: JSON.stringify({ rawDescription: 'x' }),
+    });
+    const response = await POST(request);
+    expect(response.status).toBe(413);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('rate-limits a client after 10 reports per minute with HTTP 429 and Retry-After', async () => {
+    vi.spyOn(submitModule, 'handleSubmitIncident').mockResolvedValue({ ok: false, status: 400, error: 'invalid', fieldErrors: {} } as never);
+    const send = () =>
+      POST(
+        new Request('http://localhost/api/incidents', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.99' },
+          body: JSON.stringify({ rawDescription: 'Water cooler not cooling on Block B.' }),
+        })
+      );
+    for (let i = 0; i < 10; i += 1) {
+      expect((await send()).status).not.toBe(429);
+    }
+    const blocked = await send();
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
+  });
 });
+
