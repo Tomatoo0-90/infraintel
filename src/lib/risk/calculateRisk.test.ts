@@ -26,12 +26,7 @@ describe('calculateAssetRisk', () => {
     const seed = createDemoSeed(now);
     const waterCooler = seed.assets.find((a) => a.asset_code === 'DEMO-WC-B2')!;
 
-    const assessment = calculateAssetRisk(
-      waterCooler,
-      seed.incidents,
-      seed.maintenanceRecords,
-      now
-    );
+    const assessment = calculateAssetRisk(waterCooler, seed.incidents, seed.maintenanceRecords, now);
 
     expect(assessment.incidents90d).toBe(4);
     expect(assessment.incidents30d).toBe(1);
@@ -48,12 +43,7 @@ describe('calculateAssetRisk', () => {
     const seed = createDemoSeed(now);
     const ups = seed.assets.find((a) => a.asset_code === 'DEMO-UPS-B1')!;
 
-    const assessment = calculateAssetRisk(
-      ups,
-      seed.incidents,
-      seed.maintenanceRecords,
-      now
-    );
+    const assessment = calculateAssetRisk(ups, seed.incidents, seed.maintenanceRecords, now);
 
     expect(assessment.incidents90d).toBe(2);
     expect(assessment.level).toBe('low');

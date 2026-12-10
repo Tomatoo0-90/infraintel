@@ -3,11 +3,7 @@ import {
   incidentReportInputSchema,
   inferFallbackCategoryAndSeverity,
 } from '@/lib/gemini/extractIncident';
-import {
-  assetDataUsesFloor1ForGround,
-  matchAssetDeterministically,
-  normalizeFloor,
-} from '@/lib/matching/matchAsset';
+import { assetDataUsesFloor1ForGround, matchAssetDeterministically, normalizeFloor } from '@/lib/matching/matchAsset';
 import { createIncident, getAllData } from '@/lib/db/repository';
 import type { AssetMatchResult, Incident } from '@/lib/types';
 
@@ -50,21 +46,11 @@ export async function handleSubmitIncident(
   const fallback = inferFallbackCategoryAndSeverity(input.rawDescription);
 
   const groundMapsToFloor1 = assetDataUsesFloor1ForGround(assets);
-  const building =
-    (input.buildingHint && input.buildingHint.trim()) ||
-    geminiResult.extraction?.building ||
-    null;
-  const rawFloor =
-    (input.floorHint && input.floorHint.trim()) ||
-    geminiResult.extraction?.floor ||
-    null;
+  const building = (input.buildingHint && input.buildingHint.trim()) || geminiResult.extraction?.building || null;
+  const rawFloor = (input.floorHint && input.floorHint.trim()) || geminiResult.extraction?.floor || null;
   const floor =
-    normalizeFloor(rawFloor, { groundMapsToFloor1 }) ??
-    normalizeFloor(input.rawDescription, { groundMapsToFloor1 });
-  const assetType =
-    (input.assetTypeHint && input.assetTypeHint.trim()) ||
-    geminiResult.extraction?.assetType ||
-    null;
+    normalizeFloor(rawFloor, { groundMapsToFloor1 }) ?? normalizeFloor(input.rawDescription, { groundMapsToFloor1 });
+  const assetType = (input.assetTypeHint && input.assetTypeHint.trim()) || geminiResult.extraction?.assetType || null;
 
   const match = matchAssetDeterministically(
     {
@@ -76,25 +62,18 @@ export async function handleSubmitIncident(
     assets
   );
 
-  const reportedAtIso = input.reportedAt
-    ? new Date(input.reportedAt).toISOString()
-    : new Date().toISOString();
+  const reportedAtIso = input.reportedAt ? new Date(input.reportedAt).toISOString() : new Date().toISOString();
 
   const { incident } = await createIncident({
     asset_id: match.matchedAssetId,
-    reported_at: Number.isFinite(new Date(reportedAtIso).getTime())
-      ? reportedAtIso
-      : new Date().toISOString(),
+    reported_at: Number.isFinite(new Date(reportedAtIso).getTime()) ? reportedAtIso : new Date().toISOString(),
     reporter_name: input.reporterName?.trim() || 'Demo Ops',
     raw_description: input.rawDescription,
-    summary:
-      geminiResult.extraction?.summary ??
-      input.rawDescription.slice(0, 140),
+    summary: geminiResult.extraction?.summary ?? input.rawDescription.slice(0, 140),
     extracted_building: building,
     extracted_floor: floor,
     extracted_asset_type: assetType,
-    issue_category:
-      geminiResult.extraction?.issueCategory ?? fallback.issueCategory,
+    issue_category: geminiResult.extraction?.issueCategory ?? fallback.issueCategory,
     severity: geminiResult.extraction?.severity ?? fallback.severity,
     analysis_status: geminiResult.analysisStatus,
     match_status: match.matchStatus,

@@ -38,7 +38,13 @@ export function WorkOrderPanel({ draft }: { draft: WorkOrderDraft }) {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className={buttonPrimary} aria-expanded={false} aria-controls="work-order-draft">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={buttonPrimary}
+        aria-expanded={false}
+        aria-controls="work-order-draft"
+      >
         <FileText className="h-4 w-4" aria-hidden="true" />
         Draft work order
       </button>
@@ -49,7 +55,9 @@ export function WorkOrderPanel({ draft }: { draft: WorkOrderDraft }) {
     <div id="work-order-draft" className="rounded-2xl border border-accent/40 bg-canvas p-5" aria-live="polite">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Work order draft · needs approval</p>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">
+            Work order draft · needs approval
+          </p>
           <h3 className="mt-1 text-base font-semibold text-ink">{draft.title}</h3>
           <p className="mt-0.5 font-mono text-xs text-muted">{draft.id}</p>
         </div>
@@ -67,7 +75,9 @@ export function WorkOrderPanel({ draft }: { draft: WorkOrderDraft }) {
         </div>
         <div>
           <dt className="text-xs text-muted">Complete by</dt>
-          <dd className="text-ink">{new Date(draft.dueBy).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
+          <dd className="text-ink">
+            {new Date(draft.dueBy).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+          </dd>
         </div>
       </dl>
 
@@ -91,7 +101,11 @@ export function WorkOrderPanel({ draft }: { draft: WorkOrderDraft }) {
 
       <div className="no-print mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={copy} className={buttonSecondary}>
-          {copied ? <Check className="h-4 w-4 text-risk-low" aria-hidden="true" /> : <ClipboardCopy className="h-4 w-4" aria-hidden="true" />}
+          {copied ? (
+            <Check className="h-4 w-4 text-risk-low" aria-hidden="true" />
+          ) : (
+            <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
+          )}
           {copied ? 'Copied' : 'Copy as text'}
         </button>
         <button type="button" onClick={() => window.print()} className={buttonSecondary}>

@@ -17,16 +17,7 @@ const ASSET_TYPE_KEYWORDS: Record<string, string[]> = {
     'chilled water',
     'water station',
   ],
-  hvac: [
-    'hvac',
-    'chiller',
-    'air conditioner',
-    'air conditioning',
-    'ac unit',
-    'ahu',
-    'air handler',
-    'ventilation',
-  ],
+  hvac: ['hvac', 'chiller', 'air conditioner', 'air conditioning', 'ac unit', 'ahu', 'air handler', 'ventilation'],
   elevator: ['elevator', 'lift', 'passenger lift', 'elevator car'],
   generator: ['generator', 'genset', 'backup power', 'diesel generator'],
   ups: ['ups', 'uninterruptible power', 'battery backup', 'server power'],
@@ -79,12 +70,8 @@ const FLOOR_WORD_TO_NUMBER: Record<string, number> = {
  * and there is no Floor 0 / Ground asset) rather than "Floor 0" / "Ground".
  */
 export function assetDataUsesFloor1ForGround(assets: Asset[]): boolean {
-  const hasFloor0OrGround = assets.some((a) =>
-    /^(?:floor\s*0|0|ground(?:\s*floor)?|gf|g)$/i.test(a.floor.trim())
-  );
-  const hasFloor1 = assets.some((a) =>
-    /^(?:floor\s*1|1st\s*floor|first\s*floor|1)$/i.test(a.floor.trim())
-  );
+  const hasFloor0OrGround = assets.some((a) => /^(?:floor\s*0|0|ground(?:\s*floor)?|gf|g)$/i.test(a.floor.trim()));
+  const hasFloor1 = assets.some((a) => /^(?:floor\s*1|1st\s*floor|first\s*floor|1)$/i.test(a.floor.trim()));
   return !hasFloor0OrGround && hasFloor1;
 }
 
@@ -127,17 +114,11 @@ export function normalizeFloor(
     return `Floor ${FLOOR_WORD_TO_NUMBER[wordCardinalMatch[1]]}`;
   }
 
-  if (
-    /^g$/.test(norm) ||
-    /\b(?:ground\s+(?:floor|fl|level)|ground|gf|floor\s*g|level\s*g|g\s*floor)\b/.test(norm)
-  ) {
+  if (/^g$/.test(norm) || /\b(?:ground\s+(?:floor|fl|level)|ground|gf|floor\s*g|level\s*g|g\s*floor)\b/.test(norm)) {
     return groundTarget;
   }
 
-  if (
-    /^b1$/.test(norm) ||
-    /\bbasement\b|\bsublevel\b|\b(?:floor|level)\s*b1\b/.test(norm)
-  ) {
+  if (/^b1$/.test(norm) || /\bbasement\b|\bsublevel\b|\b(?:floor|level)\s*b1\b/.test(norm)) {
     return 'Basement';
   }
 
@@ -174,23 +155,15 @@ export function inferAssetTypes(text: string): string[] {
  * from structured extraction and/or raw report text.
  * Uncertain, partial, or tied matches are explicitly flagged `needsReview: true`.
  */
-export function matchAssetDeterministically(
-  input: MatchInput,
-  assets: Asset[]
-): AssetMatchResult {
+export function matchAssetDeterministically(input: MatchInput, assets: Asset[]): AssetMatchResult {
   const rawNorm = normalizeText(input.rawDescription);
 
   const groundMapsToFloor1 = assetDataUsesFloor1ForGround(assets);
-  const detectedBuilding =
-    normalizeBuilding(input.building) ?? normalizeBuilding(input.rawDescription);
+  const detectedBuilding = normalizeBuilding(input.building) ?? normalizeBuilding(input.rawDescription);
   const detectedFloor =
-    normalizeFloor(input.floor, { groundMapsToFloor1 }) ??
-    normalizeFloor(input.rawDescription, { groundMapsToFloor1 });
+    normalizeFloor(input.floor, { groundMapsToFloor1 }) ?? normalizeFloor(input.rawDescription, { groundMapsToFloor1 });
   const detectedTypes = Array.from(
-    new Set([
-      ...inferAssetTypes(input.assetType ?? ''),
-      ...inferAssetTypes(input.rawDescription),
-    ])
+    new Set([...inferAssetTypes(input.assetType ?? ''), ...inferAssetTypes(input.rawDescription)])
   );
 
   const candidates: AssetMatchCandidate[] = assets

@@ -5,7 +5,8 @@ import { getAllData } from '@/lib/db/repository';
 import { displayName, formatShortDate, relativeDays, titleCase } from '@/lib/format';
 import { buildAssetInsights } from '@/lib/insights/insights';
 
-export const dynamic = 'force-dynamic';
+/** Re-rendered at most every 30 s; new reports trigger an immediate refresh. */
+export const revalidate = 30;
 export const metadata: Metadata = { title: 'Assets' };
 
 export default async function AssetsPage() {
@@ -28,7 +29,9 @@ export default async function AssetsPage() {
       incidents90d: risk.incidents90d,
       recurring: top && top.count >= 3 ? `${top.count}x ${top.category}` : null,
       nextFailure: prediction.predictedWindow ? formatShortDate(prediction.predictedWindow.expectedAt) : null,
-      nextFailureNote: prediction.predictedWindow ? relativeDays(prediction.predictedWindow.expectedAt, now) : 'needs 3+ failures',
+      nextFailureNote: prediction.predictedWindow
+        ? relativeDays(prediction.predictedWindow.expectedAt, now)
+        : 'needs 3+ failures',
     };
   });
 

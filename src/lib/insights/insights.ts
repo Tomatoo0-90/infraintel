@@ -1,5 +1,11 @@
 import { predictNextFailure } from '@/lib/prediction/predictNextFailure';
 import { calculateAssetRisk } from '@/lib/risk/calculateRisk';
+import {
+  backtestPrediction,
+  checkRepairEffectiveness,
+  type BacktestResult,
+  type RepairCheck,
+} from '@/lib/insights/reliability';
 import type {
   Asset,
   FailurePrediction,
@@ -10,17 +16,11 @@ import type {
   RiskLevel,
   Severity,
 } from '@/lib/types';
-
-const MS_PER_DAY = 86_400_000;
+import { MS_PER_DAY } from '@/lib/time';
 
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4';
 
-export type PredictionTiming =
-  | 'overdue'
-  | 'due_now'
-  | 'due_soon'
-  | 'later'
-  | 'insufficient_history';
+export type PredictionTiming = 'overdue' | 'due_now' | 'due_soon' | 'later' | 'insufficient_history';
 
 export interface Recommendation {
   priority: Priority;
@@ -39,6 +39,10 @@ export interface AssetInsight {
   prediction: FailurePrediction;
   timing: PredictionTiming;
   recommendation: Recommendation;
+  /** Walk-forward accuracy of the predictor on this asset's own history. */
+  backtest: BacktestResult;
+  /** Whether past repairs held or the asset failed again soon after. */
+  repairs: RepairCheck[];
 }
 
 export interface WorkOrderDraft {
@@ -76,10 +80,7 @@ export function departmentForAssetType(assetType: string): string {
  * - due_now: today falls inside the window
  * - due_soon: the window opens within 14 days
  */
-export function classifyPredictionTiming(
-  prediction: FailurePrediction,
-  now: Date = new Date()
-): PredictionTiming {
+export function classifyPredictionTiming(prediction: FailurePrediction, now: Date = new Date()): PredictionTiming {
   if (prediction.status !== 'estimated' || !prediction.predictedWindow) {
     return 'insufficient_history';
   }
@@ -129,10 +130,7 @@ export function recommendAction(
   } else if (timing === 'due_soon' && prediction.predictedWindow) {
     reasons.push('Predicted failure window opens within 14 days');
   }
-  if (
-    risk.daysSinceLastMaintenance !== null &&
-    risk.daysSinceLastMaintenance > asset.maintenance_interval_days
-  ) {
+  if (risk.daysSinceLastMaintenance !== null && risk.daysSinceLastMaintenance > asset.maintenance_interval_days) {
     reasons.push(
       `Maintenance overdue: ${risk.daysSinceLastMaintenance}d since last service (target ${asset.maintenance_interval_days}d)`
     );
@@ -195,6 +193,16 @@ export function buildAssetInsights(
       const assetMaintenance = maintenanceRecords.filter((m) => m.asset_id === asset.id);
       const risk = calculateAssetRisk(asset, assetIncidents, assetMaintenance, now);
       const prediction = predictNextFailure(assetIncidents.map((i) => i.reported_at));
+      const repairs = checkRepairEffectiveness(assetMaintenance, assetIncidents, now);
+      const recommendation = recommendAction(asset, risk, prediction, now);
+      const failedRepair = repairs.find((r) => r.outcome === 'failed_again');
+      if (failedRepair) {
+        recommendation.reasons.splice(
+          1,
+          0,
+          `Repair did not hold: failed again ${failedRepair.failedAgainAfterDays} days after the fix`
+        );
+      }
       return {
         asset,
         incidents: assetIncidents,
@@ -202,7 +210,9 @@ export function buildAssetInsights(
         risk,
         prediction,
         timing: classifyPredictionTiming(prediction, now),
-        recommendation: recommendAction(asset, risk, prediction, now),
+        recommendation,
+        backtest: backtestPrediction(assetIncidents.map((i) => i.reported_at)),
+        repairs,
       };
     })
     .sort((a, b) => b.risk.score - a.risk.score);
@@ -215,11 +225,7 @@ export interface WeeklyBucket {
 }
 
 /** Counts incidents per 7-day bucket for the last `weeks` weeks (oldest first). */
-export function weeklyIncidentTrend(
-  incidents: Incident[],
-  now: Date = new Date(),
-  weeks = 13
-): WeeklyBucket[] {
+export function weeklyIncidentTrend(incidents: Incident[], now: Date = new Date(), weeks = 13): WeeklyBucket[] {
   const nowMs = now.getTime();
   const start = nowMs - weeks * 7 * MS_PER_DAY;
   const buckets: WeeklyBucket[] = Array.from({ length: weeks }, (_, i) => ({

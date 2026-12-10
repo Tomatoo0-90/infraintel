@@ -227,3 +227,24 @@ describe('draftWorkOrder', () => {
     expect(wo.title).not.toContain('[DEMO]');
   });
 });
+
+describe('buildAssetInsights reliability signals', () => {
+  it('adds a "repair did not hold" reason when an asset failed again soon after a fix', () => {
+    const repairs: MaintenanceRecord[] = [
+      {
+        id: 'm1',
+        asset_id: 'a1',
+        performed_at: daysAgo(46),
+        maintenance_type: 'corrective',
+        notes: 'Reset relay',
+        performed_by: 'Tech',
+        is_demo: true,
+        created_at: daysAgo(46),
+      },
+    ];
+    const [insight] = buildAssetInsights([makeAsset()], [makeIncident('i1', 70), makeIncident('i2', 31)], repairs, NOW);
+    expect(insight.repairs[0].outcome).toBe('failed_again');
+    expect(insight.recommendation.reasons[1]).toBe('Repair did not hold: failed again 15 days after the fix');
+    expect(insight.backtest.status).toBe('insufficient_history');
+  });
+});

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoSeed } from '@/lib/db/demoSeed';
-import {
-  assetDataUsesFloor1ForGround,
-  matchAssetDeterministically,
-  normalizeFloor,
-} from './matchAsset';
+import { assetDataUsesFloor1ForGround, matchAssetDeterministically, normalizeFloor } from './matchAsset';
 
 describe('matchAssetDeterministically', () => {
   const { assets } = createDemoSeed(new Date('2026-12-09T12:00:00Z'));

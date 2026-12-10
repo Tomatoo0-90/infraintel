@@ -7,12 +7,7 @@ export const incidentReportInputSchema = z.object({
     .trim()
     .min(10, 'Description must be at least 10 characters.')
     .max(2000, 'Description cannot exceed 2000 characters.'),
-  reporterName: z
-    .string()
-    .trim()
-    .max(100, 'Reporter name cannot exceed 100 characters.')
-    .optional()
-    .or(z.literal('')),
+  reporterName: z.string().trim().max(100, 'Reporter name cannot exceed 100 characters.').optional().or(z.literal('')),
   buildingHint: z.string().trim().max(80).optional().or(z.literal('')),
   floorHint: z.string().trim().max(80).optional().or(z.literal('')),
   assetTypeHint: z.string().trim().max(80).optional().or(z.literal('')),
@@ -31,14 +26,7 @@ export const geminiExtractionSchema = z.object({
   building: z.string().trim().min(1).nullable(),
   floor: z.string().trim().min(1).nullable(),
   assetType: z.string().trim().min(1).nullable(),
-  issueCategory: z.enum([
-    'cooling',
-    'electrical',
-    'mechanical',
-    'plumbing',
-    'safety',
-    'other',
-  ]),
+  issueCategory: z.enum(['cooling', 'electrical', 'mechanical', 'plumbing', 'safety', 'other']),
   severity: z.enum(['low', 'medium', 'high', 'critical']),
 });
 

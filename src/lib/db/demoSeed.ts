@@ -1,6 +1,5 @@
 import type { Asset, Incident, MaintenanceRecord } from '@/lib/types';
-
-const MS_PER_DAY = 86_400_000;
+import { MS_PER_DAY } from '@/lib/time';
 
 function daysAgoIso(referenceDate: Date, daysAgo: number): string {
   return new Date(referenceDate.getTime() - daysAgo * MS_PER_DAY).toISOString();
@@ -156,7 +155,8 @@ export function createDemoSeed(referenceDate: Date = new Date()): SeedDataset {
       asset_id: assets[0].id,
       reported_at: daysAgoIso(referenceDate, 9),
       reporter_name: 'Demo Ops',
-      raw_description: '[DEMO] Fourth cooling failure on Block B Floor 2 water cooler - cold tap delivering ambient water.',
+      raw_description:
+        '[DEMO] Fourth cooling failure on Block B Floor 2 water cooler - cold tap delivering ambient water.',
       summary: '4th recurring cooling failure on Block B Floor 2 water cooler.',
       extracted_building: 'Block B',
       extracted_floor: 'Floor 2',

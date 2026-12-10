@@ -1,9 +1,7 @@
 import type { FailurePrediction } from '@/lib/types';
+import { MS_PER_DAY } from '@/lib/time';
 
-const MS_PER_DAY = 86_400_000;
-
-export const PREDICTION_DISCLAIMER =
-  'Statistical estimate based on historical incident intervals, not a guarantee.';
+export const PREDICTION_DISCLAIMER = 'Statistical estimate based on historical incident intervals, not a guarantee.';
 
 function roundToOneDecimal(value: number): number {
   return Math.round(value * 10) / 10;
@@ -17,9 +15,7 @@ function roundToOneDecimal(value: number): number {
  * Requires at least 3 incidents (2 inter-failure intervals). Fewer than 3 incidents
  * returns "Insufficient history".
  */
-export function predictNextFailure(
-  incidentDates: Array<string | Date>
-): FailurePrediction {
+export function predictNextFailure(incidentDates: Array<string | Date>): FailurePrediction {
   const parsedDates = incidentDates
     .map((d) => (d instanceof Date ? new Date(d.getTime()) : new Date(d)))
     .filter((d) => Number.isFinite(d.getTime()))
@@ -32,8 +28,7 @@ export function predictNextFailure(
       incidentCount: parsedDates.length,
       mtbfDays: null,
       stdDevDays: null,
-      lastFailureAt:
-        parsedDates.length > 0 ? parsedDates[parsedDates.length - 1].toISOString() : null,
+      lastFailureAt: parsedDates.length > 0 ? parsedDates[parsedDates.length - 1].toISOString() : null,
       predictedWindow: null,
       disclaimer: PREDICTION_DISCLAIMER,
     };
@@ -48,9 +43,7 @@ export function predictNextFailure(
   const meanGap = gapsDays.reduce((sum, g) => sum + g, 0) / gapsDays.length;
 
   // Sample standard deviation (n - 1); gapsDays.length is >= 2 when incidents >= 3
-  const variance =
-    gapsDays.reduce((sum, g) => sum + Math.pow(g - meanGap, 2), 0) /
-    (gapsDays.length - 1);
+  const variance = gapsDays.reduce((sum, g) => sum + Math.pow(g - meanGap, 2), 0) / (gapsDays.length - 1);
   const stdDev = Math.sqrt(variance);
 
   const lastFailure = parsedDates[parsedDates.length - 1];

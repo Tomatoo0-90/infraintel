@@ -1,12 +1,6 @@
 export type Criticality = 'low' | 'medium' | 'high' | 'critical';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
-export type IssueCategory =
-  | 'cooling'
-  | 'electrical'
-  | 'mechanical'
-  | 'plumbing'
-  | 'safety'
-  | 'other';
+export type IssueCategory = 'cooling' | 'electrical' | 'mechanical' | 'plumbing' | 'safety' | 'other';
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 export type AnalysisStatus = 'analysed' | 'not_analysed';
 export type MatchStatus = 'matched' | 'needs_review';

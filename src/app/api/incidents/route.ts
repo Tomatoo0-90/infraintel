@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { handleSubmitIncident } from '@/lib/incidents/submitIncident';
 import { clientKey, createRateLimiter } from '@/lib/security/rateLimit';
@@ -36,18 +37,13 @@ export async function POST(request: Request) {
     }
 
     const candidate = body as Record<string, unknown>;
-    if (
-      typeof candidate.rawDescription === 'string' &&
-      candidate.rawDescription.length > MAX_DESCRIPTION_LENGTH
-    ) {
+    if (typeof candidate.rawDescription === 'string' && candidate.rawDescription.length > MAX_DESCRIPTION_LENGTH) {
       return NextResponse.json(
         {
           ok: false,
           error: `Incident description exceeds the ${MAX_DESCRIPTION_LENGTH}-character limit.`,
           fieldErrors: {
-            rawDescription: [
-              `Description cannot exceed ${MAX_DESCRIPTION_LENGTH} characters.`,
-            ],
+            rawDescription: [`Description cannot exceed ${MAX_DESCRIPTION_LENGTH} characters.`],
           },
         },
         { status: 400 }
@@ -59,6 +55,7 @@ export async function POST(request: Request) {
       return NextResponse.json(result, { status: result.status });
     }
 
+    refreshCachedPages();
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     console.error('[POST /api/incidents] Unexpected internal error:', err);
@@ -69,5 +66,18 @@ export async function POST(request: Request) {
       },
       { status: 500 }
     );
+  }
+}
+
+/**
+ * Pages are cached (ISR). After a new report is saved, mark them stale so the
+ * dashboard, asset and incident pages show it on the next visit.
+ */
+function refreshCachedPages(): void {
+  try {
+    revalidatePath('/', 'layout');
+  } catch (err) {
+    // Never fail a saved report because cache refresh is unavailable (e.g. in unit tests).
+    console.warn('[POST /api/incidents] Page revalidation skipped:', err instanceof Error ? err.message : err);
   }
 }

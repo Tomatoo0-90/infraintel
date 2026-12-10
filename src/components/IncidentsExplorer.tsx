@@ -43,7 +43,12 @@ export function IncidentsExplorer({ rows, categories }: { rows: IncidentRow[]; c
           <label htmlFor="f-category" className="mb-1.5 block text-xs font-medium text-muted">
             Problem type
           </label>
-          <select id="f-category" value={category} onChange={(e) => setCategory(e.target.value as IssueCategory | 'all')} className={inputBase}>
+          <select
+            id="f-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as IssueCategory | 'all')}
+            className={inputBase}
+          >
             <option value="all">All types</option>
             {categories.map((c) => (
               <option key={c} value={c} className="capitalize">
@@ -56,7 +61,12 @@ export function IncidentsExplorer({ rows, categories }: { rows: IncidentRow[]; c
           <label htmlFor="f-severity" className="mb-1.5 block text-xs font-medium text-muted">
             Severity
           </label>
-          <select id="f-severity" value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} className={inputBase}>
+          <select
+            id="f-severity"
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value as Severity | 'all')}
+            className={inputBase}
+          >
             <option value="all">All severities</option>
             <option value="critical">Critical</option>
             <option value="high">High</option>
@@ -68,7 +78,12 @@ export function IncidentsExplorer({ rows, categories }: { rows: IncidentRow[]; c
           <label htmlFor="f-status" className="mb-1.5 block text-xs font-medium text-muted">
             Status
           </label>
-          <select id="f-status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} className={inputBase}>
+          <select
+            id="f-status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as StatusFilter)}
+            className={inputBase}
+          >
             <option value="all">All reports</option>
             <option value="review">Needs review</option>
             <option value="live">Live reports only</option>
@@ -90,11 +105,21 @@ export function IncidentsExplorer({ rows, categories }: { rows: IncidentRow[]; c
             <caption className="sr-only">Reported incidents, newest first</caption>
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                <th scope="col" className="px-5 py-3 font-medium">Date</th>
-                <th scope="col" className="px-4 py-3 font-medium">Report</th>
-                <th scope="col" className="px-4 py-3 font-medium">Asset</th>
-                <th scope="col" className="px-4 py-3 font-medium">Type</th>
-                <th scope="col" className="px-5 py-3 font-medium">Severity</th>
+                <th scope="col" className="px-5 py-3 font-medium">
+                  Date
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Report
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Asset
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Type
+                </th>
+                <th scope="col" className="px-5 py-3 font-medium">
+                  Severity
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">

@@ -45,7 +45,10 @@ export function AssetsExplorer({ rows }: { rows: AssetRow[] }) {
           <label htmlFor="asset-search" className="sr-only">
             Search assets
           </label>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
+            aria-hidden="true"
+          />
           <input
             id="asset-search"
             type="search"

@@ -18,7 +18,10 @@ export function Card({
 } & Record<`aria-${string}`, string | undefined>) {
   return (
     <Tag
-      className={cx('rounded-2xl border border-line bg-surface shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]', className)}
+      className={cx(
+        'rounded-2xl border border-line bg-surface shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]',
+        className
+      )}
       {...rest}
     >
       {children}
@@ -64,11 +67,11 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        {eyebrow && (
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent mb-2">{eyebrow}</p>
-        )}
+        {eyebrow && <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent mb-2">{eyebrow}</p>}
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink">{title}</h1>
-        {description && <div className="text-sm sm:text-[15px] text-muted mt-2 max-w-2xl leading-relaxed">{description}</div>}
+        {description && (
+          <div className="text-sm sm:text-[15px] text-muted mt-2 max-w-2xl leading-relaxed">{description}</div>
+        )}
       </div>
       {actions && <div className="flex flex-wrap gap-2 shrink-0">{actions}</div>}
     </div>
@@ -151,15 +154,19 @@ const PRIORITY_LABEL: Record<Priority, string> = {
 export function PriorityBadge({ priority }: { priority: Priority }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted whitespace-nowrap">
-      <span className={cx('rounded-md px-1.5 py-0.5 text-[11px] font-bold', PRIORITY_STYLE[priority])}>
-        {priority}
-      </span>
+      <span className={cx('rounded-md px-1.5 py-0.5 text-[11px] font-bold', PRIORITY_STYLE[priority])}>{priority}</span>
       {PRIORITY_LABEL[priority]}
     </span>
   );
 }
 
-export function Tag({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'accent' | 'live' | 'warn' }) {
+export function Tag({
+  children,
+  tone = 'neutral',
+}: {
+  children: ReactNode;
+  tone?: 'neutral' | 'accent' | 'live' | 'warn';
+}) {
   const tones = {
     neutral: 'border-line-strong bg-surface-2 text-muted',
     accent: 'border-accent/40 bg-accent/10 text-accent',
@@ -167,7 +174,12 @@ export function Tag({ children, tone = 'neutral' }: { children: ReactNode; tone?
     warn: 'border-risk-medium/40 bg-risk-medium/10 text-risk-medium',
   } as const;
   return (
-    <span className={cx('inline-flex items-center rounded-md border px-1.5 py-px text-[11px] font-medium whitespace-nowrap', tones[tone])}>
+    <span
+      className={cx(
+        'inline-flex items-center rounded-md border px-1.5 py-px text-[11px] font-medium whitespace-nowrap',
+        tones[tone]
+      )}
+    >
       {children}
     </span>
   );
@@ -226,7 +238,15 @@ export function Meter({ value, max, level, label }: { value: number; max: number
   );
 }
 
-export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="rounded-xl border border-dashed border-line-strong p-8 text-center">
       <p className="text-sm font-medium text-ink">{title}</p>

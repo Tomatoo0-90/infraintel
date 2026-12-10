@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { IncidentsExplorer, type IncidentRow } from '@/components/IncidentsExplorer';
 import { PageHeader, buttonPrimary } from '@/components/ui';
 import { getAllData } from '@/lib/db/repository';
-import { displayName, formatDate } from '@/lib/format';
+import { displayName, formatDate, stripDemoPrefix } from '@/lib/format';
 import type { IssueCategory } from '@/lib/types';
 
-export const dynamic = 'force-dynamic';
+/** Re-rendered at most every 30 s; new reports trigger an immediate refresh. */
+export const revalidate = 30;
 export const metadata: Metadata = { title: 'Incidents' };
 
 export default async function IncidentsPage() {
@@ -16,7 +17,7 @@ export default async function IncidentsPage() {
   const rows: IncidentRow[] = incidents.map((inc) => ({
     id: inc.id,
     date: formatDate(inc.reported_at),
-    description: (inc.summary || inc.raw_description).replace(/^\[DEMO\]\s*/, ''),
+    description: stripDemoPrefix(inc.summary || inc.raw_description),
     assetId: inc.asset_id,
     assetName: inc.asset_id ? (names.get(inc.asset_id) ?? 'Unknown asset') : null,
     category: inc.issue_category,

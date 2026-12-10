@@ -9,10 +9,7 @@ describe('predictNextFailure', () => {
     expect(zero.predictedWindow).toBeNull();
     expect(zero.disclaimer).toBe(PREDICTION_DISCLAIMER);
 
-    const two = predictNextFailure([
-      '2026-10-01T00:00:00Z',
-      '2026-11-01T00:00:00Z',
-    ]);
+    const two = predictNextFailure(['2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z']);
     expect(two.status).toBe('insufficient_history');
     expect(two.label).toBe('Insufficient history');
     expect(two.incidentCount).toBe(2);
@@ -24,11 +21,7 @@ describe('predictNextFailure', () => {
   it('computes MTBF, sample standard deviation, and next-failure window for >= 3 incidents', () => {
     // Unsorted dates: Oct 1, Oct 21 (gap 20d), Nov 14 (gap 24d)
     // Mean gap = 22d; sample stdDev = sqrt(((20-22)^2 + (24-22)^2)/(2-1)) = sqrt(8) ~= 2.828d
-    const prediction = predictNextFailure([
-      '2026-11-14T00:00:00Z',
-      '2026-10-01T00:00:00Z',
-      '2026-10-21T00:00:00Z',
-    ]);
+    const prediction = predictNextFailure(['2026-11-14T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-21T00:00:00Z']);
 
     expect(prediction.status).toBe('estimated');
     expect(prediction.incidentCount).toBe(3);
@@ -55,8 +48,6 @@ describe('predictNextFailure', () => {
     expect(prediction.status).toBe('estimated');
     expect(prediction.mtbfDays).toBe(15);
     expect(prediction.stdDevDays).toBe(0);
-    expect(prediction.predictedWindow!.earliestAt).toBe(
-      prediction.predictedWindow!.latestAt
-    );
+    expect(prediction.predictedWindow!.earliestAt).toBe(prediction.predictedWindow!.latestAt);
   });
 });

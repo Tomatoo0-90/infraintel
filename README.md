@@ -8,11 +8,12 @@ INFRAINTEL turns unstructured facility incident reports into deterministic asset
 
 ## Problem
 
-Facilities and campus operations teams receive messy, free-text incident reports (*"water cooler on Block B second floor is lukewarm again"*). Without structured triage, teams miss repeat patterns on the same equipment until a critical breakdown happens, and maintenance stays reactive instead of predictive.
+Facilities and campus operations teams receive messy, free-text incident reports (_"water cooler on Block B second floor is lukewarm again"_). Without structured triage, teams miss repeat patterns on the same equipment until a critical breakdown happens, and maintenance stays reactive instead of predictive.
 
 ## Challenge Theme: Intelligence & Prediction
 
 INFRAINTEL aligns with **Intelligence & Prediction** because it bridges the gap between raw human observations and forward-looking operational decisions:
+
 - **Intelligence**: Extracts structured equipment, location, category, and severity signals from free text, links incidents deterministically to known assets, and surfaces hidden multi-incident recurrence clusters.
 - **Prediction**: Computes Mean Time Between Failures (MTBF) and inter-failure variance to project a statistical next-failure window for every asset with sufficient history.
 
@@ -25,18 +26,20 @@ INFRAINTEL aligns with **Intelligence & Prediction** because it bridges the gap 
 3. **Recurrence Detection**: Aggregates 90-day incident categories per asset and flags recurring failure clusters (e.g., 4 recurring `cooling` failures on `[DEMO] Water Cooler B2-01` in Block B, Floor 2).
 4. **Weighted Risk Score (`0-100`)**: Pure functions in `src/lib/risk/` combine 90d/30d incident frequency (`0-30`), severity pressure (`0-25`), recurring failure patterns (`0-25`), and maintenance currency + asset criticality (`0-20`) into `low` (`0-24`), `medium` (`25-49`), `high` (`50-74`), and `critical` (`75-100`).
 5. **MTBF Next-Failure Prediction**: Pure functions in `src/lib/prediction/` sort incident timestamps, compute inter-failure gaps, and project `last failure + MTBF +/- sample standard deviation`. Assets with fewer than 3 incidents explicitly return **`"Insufficient history"`**. All predictions are labelled as statistical estimates, not guarantees.
-6. **Recommendations & Work-Order Drafts**: Pure functions in `src/lib/insights/` turn risk + recurrence + prediction timing into a priority (`P1` urgent to `P4` routine), a responsible team, a due date and a list of evidence-backed reasons. A work order can be drafted from that evidence, but it is always `draft_pending_approval` - a person must approve it.
+6. **Prediction Backtest (accuracy check)**: `src/lib/insights/reliability.ts` re-runs the predictor on each asset's own history, using only the failures _before_ each one (walk-forward, no future data). It reports the average error in days and how many real failures fell inside the predicted window, per asset and fleet-wide.
+7. **Repair Effectiveness**: The same module checks whether each repair held, flagging any asset that failed again within 30 days of being fixed ("treat the root cause, not the symptom").
+8. **Recommendations & Work-Order Drafts**: Pure functions in `src/lib/insights/` turn risk + recurrence + prediction timing into a priority (`P1` urgent to `P4` routine), a responsible team, a due date and a list of evidence-backed reasons. A work order can be drafted from that evidence, but it is always `draft_pending_approval` - a person must approve it.
 
 ## Product Tour
 
-| Page | What it shows |
-|---|---|
+| Page               | What it shows                                                                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/` Command Center | Assets needing attention this week (with reasons), weekly incident trend by severity, asset risk mix, top problem types, predicted failures, triage queue |
-| `/assets` | Searchable, filterable asset cards with score, priority, repeat-failure tag and next predicted failure |
-| `/assets/[id]` | Score gauge, recommendation and work-order draft, failure-history timeline with the predicted window, score breakdown, prediction details, activity log |
-| `/incidents` | Every report with filters (type, severity, needs review, live only) and whether Gemini or the fallback read it |
-| `/report` | Plain-language report form with examples; shows step by step how the report was understood, matched and scored |
-| `/how-it-works` | The method, in plain language, for judges and users |
+| `/assets`          | Searchable, filterable asset cards with score, priority, repeat-failure tag and next predicted failure                                                    |
+| `/assets/[id]`     | Score gauge, recommendation and work-order draft, failure-history timeline with the predicted window, score breakdown, prediction details, activity log   |
+| `/incidents`       | Every report with filters (type, severity, needs review, live only) and whether Gemini or the fallback read it                                            |
+| `/report`          | Plain-language report form with examples; shows step by step how the report was understood, matched and scored                                            |
+| `/how-it-works`    | The method, in plain language, for judges and users                                                                                                       |
 
 ---
 
@@ -61,14 +64,14 @@ flowchart LR
 
 ## What Is AI vs. Deterministic Code
 
-| Stage | Mechanism | Why |
-|---|---|---|
-| Incident field extraction (`summary`, `building`, `floor`, `assetType`, `issueCategory`, `severity`) | **AI (Gemini API)** | Understands noisy, unstructured human language |
-| Schema enforcement & graceful fallback | **Deterministic (Zod + keyword/floor parser)** | Untrusted AI output must never crash or drop a user report |
-| Asset matching & `"needs review"` flagging | **Deterministic (`src/lib/matching/`)** | Auditable, repeatable scoring across building, floor, and type signals |
-| Risk scoring (`0-100`) & recurrence detection | **Deterministic (`src/lib/risk/`)** | Explainable factor breakdown with zero black-box drift |
-| Priority, team, due date & work-order draft | **Deterministic (`src/lib/insights/`)** | Every reason shown is traceable to computed data; humans approve work orders |
-| MTBF & `+/-` std-dev next-failure window | **Deterministic (`src/lib/prediction/`)** | Transparent statistical math with `"Insufficient history"` guard (`< 3` incidents) |
+| Stage                                                                                                | Mechanism                                      | Why                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Incident field extraction (`summary`, `building`, `floor`, `assetType`, `issueCategory`, `severity`) | **AI (Gemini API)**                            | Understands noisy, unstructured human language                                     |
+| Schema enforcement & graceful fallback                                                               | **Deterministic (Zod + keyword/floor parser)** | Untrusted AI output must never crash or drop a user report                         |
+| Asset matching & `"needs review"` flagging                                                           | **Deterministic (`src/lib/matching/`)**        | Auditable, repeatable scoring across building, floor, and type signals             |
+| Risk scoring (`0-100`) & recurrence detection                                                        | **Deterministic (`src/lib/risk/`)**            | Explainable factor breakdown with zero black-box drift                             |
+| Priority, team, due date & work-order draft                                                          | **Deterministic (`src/lib/insights/`)**        | Every reason shown is traceable to computed data; humans approve work orders       |
+| MTBF & `+/-` std-dev next-failure window                                                             | **Deterministic (`src/lib/prediction/`)**      | Transparent statistical math with `"Insufficient history"` guard (`< 3` incidents) |
 
 ---
 
@@ -111,12 +114,25 @@ flowchart LR
 
 ## Running Tests & Checks
 
-```powershell
-npm.cmd test
-npm.cmd run lint
-npx.cmd tsc --noEmit
-npm.cmd run build
+```bash
+npm run check          # lint + type-check + format check + tests with coverage thresholds
+npm test               # 79 tests across 16 files
+npm run test:coverage  # coverage report (fails below 85% lines / 75% branches)
+npm run build          # production build
 ```
+
+Run `npm run check` before every push; it fails if linting, types, formatting, tests or coverage thresholds fail.
+
+| Layer                      | What is tested                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Analytics (pure functions) | Risk factors and levels, MTBF prediction, prediction backtest, repair effectiveness, priority / team / due date, work-order drafts, trends, distributions |
+| Matching & AI boundary     | Asset matching and floor normalisation, Gemini output validation, Gemini timeout, key sent only in a header                                               |
+| API                        | 400 on invalid or oversized input, 413 on large bodies, 429 rate limiting, generic 500 without internals                                                  |
+| Data layer                 | Demo store, per-asset bundles, cache invalidation after writes                                                                                            |
+| UI components              | Search and filters, work-order draft and clipboard copy, report form validation / success / server error / network error, navigation `aria-current`       |
+| Pages (integration)        | Real demo data rendered through the Command Center, Assets, Asset detail (incl. 404), Incidents, How it works                                             |
+
+Current coverage: about 92% of lines and 82% of branches.
 
 ---
 

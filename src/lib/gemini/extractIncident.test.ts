@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  extractIncidentWithGemini,
-  incidentReportInputSchema,
-  parseAndValidateGeminiOutput,
-} from './extractIncident';
+import { extractIncidentWithGemini, incidentReportInputSchema, parseAndValidateGeminiOutput } from './extractIncident';
 import { handleSubmitIncident } from '@/lib/incidents/submitIncident';
 import { createDemoSeed } from '@/lib/db/demoSeed';
 
@@ -89,14 +85,11 @@ describe('Gemini output validation and fallback', () => {
       )
     );
 
-    const result = await extractIncidentWithGemini(
-      'Water cooler in Block B Floor 2 stopped cooling.',
-      {
-        apiKey: 'test-key',
-        model: 'gemini-2.5-pro-test',
-        fetchFn: mockFetch as unknown as typeof fetch,
-      }
-    );
+    const result = await extractIncidentWithGemini('Water cooler in Block B Floor 2 stopped cooling.', {
+      apiKey: 'test-key',
+      model: 'gemini-2.5-pro-test',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toContain('gemini-2.5-pro-test:generateContent');
@@ -110,10 +103,7 @@ describe('Gemini output validation and fallback', () => {
 
   it('returns not_analysed when GEMINI_API_KEY is missing', async () => {
     vi.stubEnv('GEMINI_API_KEY', '');
-    const result = await extractIncidentWithGemini(
-      'Water cooler in Block B Floor 2 stopped cooling.',
-      { apiKey: '' }
-    );
+    const result = await extractIncidentWithGemini('Water cooler in Block B Floor 2 stopped cooling.', { apiKey: '' });
 
     expect(result.analysisStatus).toBe('not_analysed');
     expect(result.extraction).toBeNull();
@@ -237,16 +227,11 @@ describe('DEMO seed dataset invariants', () => {
     expect(seed.incidents.every((i) => !(i.match_reason ?? '').includes('\u2014'))).toBe(true);
 
     const wc = seed.assets.find(
-      (a) =>
-        a.asset_type === 'water_cooler' &&
-        a.building === 'Block B' &&
-        a.floor === 'Floor 2'
+      (a) => a.asset_type === 'water_cooler' && a.building === 'Block B' && a.floor === 'Floor 2'
     );
     expect(wc).toBeDefined();
 
-    const wcCoolingFailures = seed.incidents.filter(
-      (i) => i.asset_id === wc!.id && i.issue_category === 'cooling'
-    );
+    const wcCoolingFailures = seed.incidents.filter((i) => i.asset_id === wc!.id && i.issue_category === 'cooling');
     expect(wcCoolingFailures).toHaveLength(4);
   });
 
@@ -254,7 +239,9 @@ describe('DEMO seed dataset invariants', () => {
     const slowFetch = vi.fn(
       (_url: string, init: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')));
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+          );
         })
     );
     const result = await extractIncidentWithGemini('Lift stuck in Block A.', {

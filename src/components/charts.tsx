@@ -19,11 +19,27 @@ export function TrendChart({ data }: { data: WeeklyBucket[] }) {
 
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-labelledby="trend-title">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-auto w-full"
+        role="img"
+        aria-labelledby="trend-title"
+        aria-label={`Incidents per week over the last ${data.length} weeks`}
+      >
         <title id="trend-title">Incidents per week over the last {data.length} weeks</title>
         {Array.from({ length: gridSteps + 1 }, (_, i) => {
           const y = padTop + plotH - (i / gridSteps) * plotH;
-          return <line key={i} x1={0} x2={width} y1={y} y2={y} stroke="#1f2b42" strokeDasharray={i === 0 ? undefined : '3 4'} />;
+          return (
+            <line
+              key={i}
+              x1={0}
+              x2={width}
+              y1={y}
+              y2={y}
+              stroke="#1f2b42"
+              strokeDasharray={i === 0 ? undefined : '3 4'}
+            />
+          );
         })}
         {data.map((bucket, i) => {
           const x = i * slot + (slot - barW) / 2;
@@ -35,7 +51,18 @@ export function TrendChart({ data }: { data: WeeklyBucket[] }) {
                 if (!count) return null;
                 const h = (count / max) * plotH;
                 yCursor -= h;
-                return <rect key={sev} x={x} y={yCursor} width={barW} height={Math.max(h - 1.5, 1)} rx={3} fill={RISK_HEX[sev]} opacity={0.9} />;
+                return (
+                  <rect
+                    key={sev}
+                    x={x}
+                    y={yCursor}
+                    width={barW}
+                    height={Math.max(h - 1.5, 1)}
+                    rx={3}
+                    fill={RISK_HEX[sev]}
+                    opacity={0.9}
+                  />
+                );
               })}
               {i % 2 === 0 && (
                 <text x={x + barW / 2} y={height - 6} textAnchor="middle" fontSize={10} fill="#7d8ba3">
@@ -140,11 +167,20 @@ export function FailureTimeline({
 
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-labelledby="timeline-title timeline-desc">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-auto w-full"
+        role="img"
+        aria-labelledby="timeline-title timeline-desc"
+        aria-label="Failure history and predicted next failure"
+      >
         <title id="timeline-title">Failure history and predicted next failure</title>
         <desc id="timeline-desc">
           {incidents.length} incidents and {maintenanceRecords.length} maintenance visits plotted over time
-          {window ? `, with the next failure predicted between ${formatShortDate(window.earliestAt)} and ${formatShortDate(window.latestAt)}` : ''}.
+          {window
+            ? `, with the next failure predicted between ${formatShortDate(window.earliestAt)} and ${formatShortDate(window.latestAt)}`
+            : ''}
+          .
         </desc>
 
         {window && (
@@ -169,7 +205,14 @@ export function FailureTimeline({
               stroke="#38bdf8"
               strokeWidth={1.5}
             />
-            <text x={x(new Date(window.expectedAt).getTime())} y={axisY - 36} textAnchor="middle" fontSize={11} fill="#38bdf8" fontWeight={600}>
+            <text
+              x={x(new Date(window.expectedAt).getTime())}
+              y={axisY - 36}
+              textAnchor="middle"
+              fontSize={11}
+              fill="#38bdf8"
+              fontWeight={600}
+            >
               Predicted
             </text>
           </g>
@@ -180,7 +223,14 @@ export function FailureTimeline({
         {Array.from({ length: ticks }, (_, i) => {
           const t = minT + ((maxT - minT) * i) / (ticks - 1);
           return (
-            <text key={i} x={x(t)} y={height - 8} textAnchor={i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'} fontSize={10} fill="#7d8ba3">
+            <text
+              key={i}
+              x={x(t)}
+              y={height - 8}
+              textAnchor={i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'}
+              fontSize={10}
+              fill="#7d8ba3"
+            >
               {formatShortDate(new Date(t).toISOString())}
             </text>
           );
@@ -194,12 +244,28 @@ export function FailureTimeline({
         {maintenanceRecords.map((m) => {
           const mx = x(new Date(m.performed_at).getTime());
           return (
-            <rect key={m.id} x={mx - 5} y={axisY + 9} width={10} height={10} transform={`rotate(45 ${mx} ${axisY + 14})`} fill="#34d399" />
+            <rect
+              key={m.id}
+              x={mx - 5}
+              y={axisY + 9}
+              width={10}
+              height={10}
+              transform={`rotate(45 ${mx} ${axisY + 14})`}
+              fill="#34d399"
+            />
           );
         })}
 
         {incidents.map((inc) => (
-          <circle key={inc.id} cx={x(new Date(inc.reported_at).getTime())} cy={axisY - 12} r={6} fill={RISK_HEX[inc.severity]} stroke="#0e1626" strokeWidth={2} />
+          <circle
+            key={inc.id}
+            cx={x(new Date(inc.reported_at).getTime())}
+            cy={axisY - 12}
+            r={6}
+            fill={RISK_HEX[inc.severity]}
+            stroke="#0e1626"
+            strokeWidth={2}
+          />
         ))}
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
@@ -211,7 +277,8 @@ export function FailureTimeline({
         </span>
         {window && (
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-2.5 w-4 rounded-sm border border-dashed border-accent bg-accent/20" /> Predicted failure window
+            <span aria-hidden="true" className="h-2.5 w-4 rounded-sm border border-dashed border-accent bg-accent/20" />{' '}
+            Predicted failure window
           </span>
         )}
       </figcaption>

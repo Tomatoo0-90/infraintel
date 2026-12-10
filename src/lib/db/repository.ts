@@ -18,16 +18,14 @@ function getLocalDemoStore(): SeedDataset {
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return Boolean(url && key && !url.includes('your-project.supabase.co'));
 }
 
 export function getSupabaseServerClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -68,10 +66,7 @@ async function loadAllData(): Promise<DataSnapshot> {
   const [assetsRes, incidentsRes, maintRes] = await Promise.all([
     supabase.from('assets').select('*').order('asset_code', { ascending: true }),
     supabase.from('incidents').select('*').order('reported_at', { ascending: false }),
-    supabase
-      .from('maintenance_records')
-      .select('*')
-      .order('performed_at', { ascending: false }),
+    supabase.from('maintenance_records').select('*').order('performed_at', { ascending: false }),
   ]);
 
   if (assetsRes.error) throw new Error(`Supabase assets error: ${assetsRes.error.message}`);
@@ -133,11 +128,7 @@ export async function createIncident(payload: NewIncidentPayload): Promise<{
     return { mode: 'demo_local', incident: created };
   }
 
-  const { data, error } = await supabase
-    .from('incidents')
-    .insert(payload)
-    .select('*')
-    .single();
+  const { data, error } = await supabase.from('incidents').insert(payload).select('*').single();
 
   if (error) {
     throw new Error(`Supabase insert incident error: ${error.message}`);

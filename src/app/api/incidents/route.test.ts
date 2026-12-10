@@ -46,9 +46,7 @@ describe('POST /api/incidents security & limits', () => {
 
     expect(response.status).toBe(500);
     expect(payload.ok).toBe(false);
-    expect(payload.error).toBe(
-      'Unable to save incident report right now. Please try again later.'
-    );
+    expect(payload.error).toBe('Unable to save incident report right now. Please try again later.');
     expect(JSON.stringify(payload)).not.toContain('SENSITIVE_DB_URL');
     expect(JSON.stringify(payload)).not.toContain('postgres://');
     expect(JSON.stringify(payload)).not.toContain('at ');
@@ -72,7 +70,12 @@ describe('POST /api/incidents security & limits', () => {
   });
 
   it('rate-limits a client after 10 reports per minute with HTTP 429 and Retry-After', async () => {
-    vi.spyOn(submitModule, 'handleSubmitIncident').mockResolvedValue({ ok: false, status: 400, error: 'invalid', fieldErrors: {} } as never);
+    vi.spyOn(submitModule, 'handleSubmitIncident').mockResolvedValue({
+      ok: false,
+      status: 400,
+      error: 'invalid',
+      fieldErrors: {},
+    } as never);
     const send = () =>
       POST(
         new Request('http://localhost/api/incidents', {
@@ -89,4 +92,3 @@ describe('POST /api/incidents security & limits', () => {
     expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
   });
 });
-

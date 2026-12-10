@@ -3,15 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import {
-  Activity,
-  Boxes,
-  CircleHelp,
-  Database,
-  LayoutDashboard,
-  ListChecks,
-  PlusCircle,
-} from 'lucide-react';
+import { Activity, Boxes, CircleHelp, Database, LayoutDashboard, ListChecks, PlusCircle } from 'lucide-react';
 import { cx } from '@/components/ui';
 
 const NAV = [

@@ -10,8 +10,7 @@ import type {
   RiskLevel,
   Severity,
 } from '@/lib/types';
-
-const MS_PER_DAY = 86_400_000;
+import { MS_PER_DAY } from '@/lib/time';
 
 const SEVERITY_WEIGHTS: Record<Severity, number> = {
   low: 1,
@@ -60,18 +59,13 @@ export function calculateAssetRisk(
   });
 
   const incidents90d = assetIncidents90d.length;
-  const incidents30d = assetIncidents90d.filter(
-    (inc) => new Date(inc.reported_at).getTime() >= cutoff30dMs
-  ).length;
+  const incidents30d = assetIncidents90d.filter((inc) => new Date(inc.reported_at).getTime() >= cutoff30dMs).length;
 
   // 1. Frequency factor (0–30)
   const frequencyPoints = Math.min(30, incidents90d * 4 + incidents30d * 3);
 
   // 2. Severity pressure factor (0–25)
-  const rawSeverity = assetIncidents90d.reduce(
-    (sum, inc) => sum + (SEVERITY_WEIGHTS[inc.severity] ?? 1),
-    0
-  );
+  const rawSeverity = assetIncidents90d.reduce((sum, inc) => sum + (SEVERITY_WEIGHTS[inc.severity] ?? 1), 0);
   const severityPoints = Math.min(25, rawSeverity);
 
   // 3. Recurring category pattern factor (0–25)
@@ -85,8 +79,7 @@ export function calculateAssetRisk(
     .sort((a, b) => b.count - a.count);
 
   const maxCategoryCount = recurringCategories[0]?.count ?? 0;
-  const recurrencePoints =
-    maxCategoryCount >= 2 ? Math.min(25, (maxCategoryCount - 1) * 8) : 0;
+  const recurrencePoints = maxCategoryCount >= 2 ? Math.min(25, (maxCategoryCount - 1) * 8) : 0;
 
   // 4. Maintenance overdue & asset criticality factor (0–20)
   const assetMaintenance = maintenanceRecords
@@ -107,10 +100,7 @@ export function calculateAssetRisk(
     if (daysSinceLastMaintenance <= interval) {
       overduePoints = 0;
     } else {
-      overduePoints = Math.min(
-        12,
-        Math.round(((daysSinceLastMaintenance - interval) / interval) * 12)
-      );
+      overduePoints = Math.min(12, Math.round(((daysSinceLastMaintenance - interval) / interval) * 12));
     }
   }
 

@@ -1,9 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Brain, CalendarClock, FileText, GitMerge, Gauge, ShieldCheck } from 'lucide-react';
+import { Brain, CalendarClock, FileText, GitMerge, Gauge, ShieldCheck, Target } from 'lucide-react';
 import { Card, PageHeader, buttonPrimary } from '@/components/ui';
+import { getAllData } from '@/lib/db/repository';
+import { buildAssetInsights } from '@/lib/insights/insights';
+import { summarizeBacktests } from '@/lib/insights/reliability';
 
 export const metadata: Metadata = { title: 'How it works' };
+
+/** Accuracy figures are recomputed at most every 30 s. */
+export const revalidate = 30;
 
 const STEPS = [
   {
@@ -31,14 +37,25 @@ const STEPS = [
     body: 'From the dates of past failures INFRAINTEL measures the gaps between them. The next failure is expected at last failure + mean gap, with a window of ± one standard deviation. With fewer than 3 failures it says "not enough history" rather than guessing.',
   },
   {
+    icon: Target,
+    title: '5. Check the prediction against reality',
+    who: 'Statistics',
+    body: "A prediction is only useful if it works. INFRAINTEL re-runs the model on each asset's past using only the failures before each one (no peeking at the future) and measures how many days it was off. It also checks whether each repair held or the asset failed again within 30 days.",
+  },
+  {
     icon: FileText,
-    title: '5. Recommend and draft a work order',
+    title: '6. Recommend and draft a work order',
     who: 'Deterministic code',
     body: 'Priority (P1 urgent to P4 routine), the responsible team and a due date come from the score, the repeat pattern and the prediction window. A work order can be drafted with all the evidence attached - but it always waits for a manager to approve it.',
   },
 ];
 
-export default function HowItWorksPage() {
+export default async function HowItWorksPage() {
+  const { assets, incidents, maintenanceRecords } = await getAllData();
+  const insights = buildAssetInsights(assets, incidents, maintenanceRecords);
+  const accuracy = summarizeBacktests(insights.map((i) => i.backtest));
+  const failedRepairs = insights.flatMap((i) => i.repairs).filter((r) => r.outcome === 'failed_again').length;
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -47,12 +64,41 @@ export default function HowItWorksPage() {
         description="AI is used where it is genuinely good - understanding messy human language. Every number you see is calculated by transparent code that is covered by automated tests."
       />
 
+      <Card className="p-5 sm:p-6" aria-labelledby="accuracy-heading">
+        <h2 id="accuracy-heading" className="font-semibold text-ink">
+          Measured on the current data
+        </h2>
+        <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-surface-2 p-4">
+            <dt className="text-xs text-muted">Past failures re-predicted</dt>
+            <dd className="mt-1 text-2xl font-semibold text-ink tabular">{accuracy.checks.length}</dd>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-4">
+            <dt className="text-xs text-muted">Average forecast error</dt>
+            <dd className="mt-1 text-2xl font-semibold text-ink tabular">
+              {accuracy.meanAbsErrorDays === null ? 'n/a' : `${accuracy.meanAbsErrorDays} days`}
+            </dd>
+          </div>
+          <div className="rounded-xl bg-surface-2 p-4">
+            <dt className="text-xs text-muted">Repairs that did not hold</dt>
+            <dd className="mt-1 text-2xl font-semibold text-ink tabular">{failedRepairs}</dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-xs text-muted">
+          Computed live from the records in the system. With the demo data these figures describe synthetic examples,
+          not a real campus.
+        </p>
+      </Card>
+
       <ol className="grid gap-4 md:grid-cols-2">
         {STEPS.map(({ icon: Icon, title, who, body }) => (
           <li key={title}>
             <Card as="article" className="h-full p-5 sm:p-6">
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"
+                >
                   <Icon className="h-5 w-5" />
                 </span>
                 <div>
@@ -67,7 +113,10 @@ export default function HowItWorksPage() {
         <li>
           <Card as="article" className="h-full p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl bg-risk-low/10 text-risk-low">
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-risk-low/10 text-risk-low"
+              >
                 <ShieldCheck className="h-5 w-5" />
               </span>
               <h2 className="font-semibold text-ink">Honest by design</h2>
@@ -85,7 +134,9 @@ export default function HowItWorksPage() {
       <Card className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-semibold text-ink">Try it yourself</h2>
-          <p className="text-sm text-muted">Report a broken water cooler and watch it link to the asset and update its risk.</p>
+          <p className="text-sm text-muted">
+            Report a broken water cooler and watch it link to the asset and update its risk.
+          </p>
         </div>
         <Link href="/report" className={buttonPrimary}>
           Report an issue
